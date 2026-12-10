@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a0a0a">
+<title>live · tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #070707; --surface: rgba(255,255,255,0.04); --surface-hover: rgba(255,255,255,0.07);
+    --border: rgba(255,255,255,0.08); --border-hover: rgba(255,255,255,0.18);
+    --text-primary: #ececec; --text-secondary: #9a9a9a; --text-muted: #6a6a6a;
+    --win: #3ddc84; --loss: #ff5f56; --draw: #e0b84a; --accent: #b88ac9;
+    --sans: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  html, body { min-height: 100%; background: var(--bg); color: var(--text-primary); font-family: var(--sans); font-size: 14px; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  body { min-height: 100vh; background: radial-gradient(1100px 600px at 80% -10%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 60%), radial-gradient(900px 500px at -10% 110%, rgba(61,220,132,0.06), transparent 60%), var(--bg); }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0.9rem 14px 1.5rem; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .back { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--text-secondary); background: var(--surface); border: 1px solid var(--border); text-decoration: none; transition: border-color .15s, color .15s; }
+  .back:hover { color: var(--text-primary); border-color: var(--accent); }
+  .back svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .brand { font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+  .brand b { color: var(--text-primary); font-weight: 800; letter-spacing: -0.01em; }
+  .status { display: flex; align-items: center; gap: 7px; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .dot.ok { background: var(--win); box-shadow: 0 0 8px var(--win); } .dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); } .dot.bad { background: var(--loss); } .dot.warn { background: var(--draw); }
+  .t-g { color: var(--win); } .t-r { color: var(--loss); } .t-y { color: var(--draw); }
+
+  .notice { margin: 22vh 24px 0; text-align: center; color: var(--text-secondary); font-size: 14px; font-weight: 500; line-height: 1.55; }
+  .notice b { display: block; color: var(--text-primary); font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+  .matchbar { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 14px; padding: .8rem 1rem; margin-bottom: 14px; background: var(--surface); }
+  .matchbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) center / cover no-repeat; opacity: .4; -webkit-mask-image: linear-gradient(270deg, #000, transparent 80%); mask-image: linear-gradient(270deg, #000, transparent 80%); }
+  .matchbar b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+  .matchbar small { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-top: 2px; }
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .team h2 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .03em; margin: 0 2px 7px; }
+  .team.enemy h2 { color: var(--loss); } .team.ally h2 { color: var(--win); }
+  .team h2 small { color: var(--text-muted); font-weight: 500; font-size: 11.5px; }
+
+  .row { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 7px; padding: 0.6rem 0.75rem 0.7rem 0.85rem;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 11%, transparent), transparent 60%), var(--surface); box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); }
+  .row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--tc, #555); }
+  .row.self { border-color: rgba(184,138,201,.55); background: linear-gradient(90deg, rgba(184,138,201,.2), rgba(184,138,201,.04)), var(--surface); }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .agent { width: 38px; height: 38px; border-radius: 9px; background: var(--surface-hover); box-shadow: 0 0 0 1px var(--border); flex: none; }
+  .who { flex: 1; min-width: 0; }
+  .name { font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name a { text-decoration: none; } .name a:hover { text-decoration: underline; }
+  .name i { font-style: normal; font-weight: 500; color: var(--text-muted); }
+  .sub { font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 1px; display: flex; gap: 6px; align-items: center; }
+  .tag { font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); background: var(--surface-hover); border-radius: 5px; padding: .06rem .38rem; }
+  .tag.me { color: #120a16; background: var(--accent); }
+  .rank { display: flex; align-items: center; gap: 8px; text-align: right; }
+  .rank img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tc, transparent) 55%, transparent)); }
+  .r1 { font-size: 13px; font-weight: 800; color: var(--tc); line-height: 1.15; }
+  .r2 { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+  .r2 .up { color: var(--win); } .r2 .down { color: var(--loss); }
+  .peak { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+  .peak img { width: 16px; height: 16px; object-fit: contain; }
+  .peak b { font-weight: 700; }
+  .form { display: flex; gap: 3px; margin-left: auto; }
+  .form i { width: 14px; height: 5px; border-radius: 3px; background: #4a4a4a; }
+  .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 8px; }
+  .stat { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .2rem .3rem .5rem; }
+  .stat::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 2px; border-radius: 2px; background: var(--accent); opacity: .55; }
+  .stat small { display: block; font-size: 10px; font-weight: 500; color: var(--text-muted); }
+  .stat b { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+  .perf { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.05); }
+  .perf i { display: block; height: 100%; background: currentColor; opacity: .85; }
+  .skel { height: 11px; width: 60px; border-radius: 6px; background: linear-gradient(90deg, var(--surface), var(--surface-hover), var(--surface)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+  @keyframes sk { to { background-position: -200% 0; } }
+  .stale .teams { opacity: .45; }
+
+  #gate { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.78); display: none; align-items: center; justify-content: center; padding: 16px; }
+  #gate.open { display: flex; }
+  #gate form { background: #101010; border: 1px solid var(--border-hover); border-radius: 12px; padding: 1.2rem; width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; }
+  #gate p { font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+  #gate input, #gate button { font: inherit; padding: 0.6rem 0.8rem; border-radius: 9px; border: 1px solid var(--border); background: rgba(16,16,16,0.9); color: var(--text-primary); outline: none; }
+  #gate button { cursor: pointer; background: var(--surface-hover); font-weight: 600; }
+  footer { text-align: center; font-size: 11px; color: var(--text-muted); padding-top: 1.5rem; }
+  @media (max-width: 860px) { .teams { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="back" href="./" aria-label="back to tracker" title="back"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></a>
+    <span class="brand"><b>tracker</b> · live</span>
+    <span class="status"><i class="dot" id="dot"></i><span id="stxt">Connecting</span></span>
+  </header>
+  <main id="app"></main>
+  <footer>unofficial · not affiliated with riot games</footer>
+</div>
+<div id="gate" role="dialog" aria-modal="true" aria-label="access code"><form id="gf"><p id="gp">enter the access code</p><input id="gc" type="password" autocomplete="current-password" aria-label="access code"><button type="submit">enter</button></form></div>
+
+<script>
+(() => {
+  const API = '/api/live', POLL_MS = 3000, STALE_MS = 90000;
+  const TIER_SET = '03621f52-342b-cf4e-4f86-9350a49c6d04';
+  const REGIONS = ['na', 'eu', 'ap', 'kr', 'latam', 'br'];
+  const ART = 'https://media.valorant-api.com/';
+  const $ = id => document.getElementById(id);
+  const app = $('app');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  let ACCESS = ''; try { ACCESS = localStorage.getItem('vt:access') || ''; } catch (e) {}   // same key the main tracker page uses
+
+  const RANK_COLORS = { iron: '#6b6b6b', bronze: '#a0693a', silver: '#b9c0c7', gold: '#e0b84a', platinum: '#3fb5c8', diamond: '#b57be0', ascendant: '#3ddc84', immortal: '#e0485b', radiant: '#f5e27a' };
+  const TIER_WORDS = ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Ascendant', 'Immortal'];
+  const tierName = t => t >= 27 ? 'Radiant' : t >= 3 ? TIER_WORDS[Math.floor((t - 3) / 3)] + ' ' + ((t - 3) % 3 + 1) : 'Unranked';
+  const rankColor = n => RANK_COLORS[String(n || '').split(' ')[0].toLowerCase()] || '#555';
+  const tierIcon = t => t >= 3 ? `https://media.valorant-api.com/competitivetiers/${TIER_SET}/${encodeURIComponent(t)}/largeicon.png` : '';
+  const tone = (v, good, bad) => v == null || !isFinite(v) ? '' : v >= good ? 't-g' : v <= bad ? 't-r' : 't-y';
+  const fmt = (n, d = 0, suf = '') => n == null || !isFinite(n) ? '-' : n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }) + suf;
+  const image = (src, cls, alt) => { const i = el('img', cls); i.alt = alt || ''; i.referrerPolicy = 'no-referrer'; i.loading = 'lazy'; i.src = src; i.onerror = () => { i.style.visibility = 'hidden'; }; return i; };
+  const stat = (label, value, cls) => { const s = el('div', 'stat'); s.append(el('small', '', label), el('b', cls || '', value)); return s; };
+
+  let region = 'na';
+  const profileUrl = p => './?u=' + encodeURIComponent(p.name) + '&r=' + encodeURIComponent(region) + (p.puuid ? '&p=' + encodeURIComponent(p.puuid) : '');
+
+  function row(p) {
+    const tier = p.rank ? +p.rank.tier || 0 : 0, rname = p.rank ? p.rank.name || tierName(tier) : '';
+    const col = tier >= 3 ? rankColor(rname) : '#555';
+    const r = el('div', 'row' + (p.self ? ' self' : '')); r.style.setProperty('--tc', col);
+    const top = el('div', 'top');
+    const aname = (p.agent && p.agent.name) || 'Unknown';
+    const ag = p.agent && p.agent.icon && p.agent.icon.startsWith(ART) ? image(p.agent.icon, 'agent', aname) : el('div', 'agent');
+    const who = el('div', 'who'), name = el('div', 'name'), showName = !p.hidden && p.name;
+    if (p.self) name.textContent = 'You';
+    else if (showName) {
+      const i = p.name.lastIndexOf('#'), a = el('a'); a.href = profileUrl(p); a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open profile';
+      a.append(p.name.slice(0, i), el('i', '', p.name.slice(i))); name.append(a);
+    } else name.textContent = aname;
+    const sub = el('div', 'sub');
+    if (p.self) sub.append(el('span', 'tag me', 'you')); else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
+    sub.append(el('span', '', showName || p.self ? aname : 'streamer mode'));
+    who.append(name, sub);
+
+    const rank = el('div', 'rank'), txt = el('div');
+    if (p.rank) {
+      if (tier >= 3) rank.append(image(tierIcon(tier), '', rname));
+      txt.append(el('div', 'r1', rname || tierName(tier)));
+      const r2 = el('div', 'r2', tier >= 3 && p.rr != null ? fmt(p.rr) + ' rr' : 'unranked');
+      if (p.last) r2.append(el('span', p.last > 0 ? 'up' : 'down', ' ' + (p.last > 0 ? '+' : '') + p.last));
+      txt.append(r2);
+    } else if (p.failed) txt.append(el('div', 'r2', 'unavailable'));
+    else txt.append(el('div', 'skel'));
+    rank.append(txt); top.append(ag, who, rank); r.append(top);
+
+    const pt = p.peak ? +p.peak.tier || 0 : 0, form = p.stats && p.stats.form && p.stats.form.length ? p.stats.form : null;
+    if (pt >= 3 || form) {
+      const pk = el('div', 'peak');
+      if (pt >= 3) {
+        pk.append(image(tierIcon(pt), '', ''));
+        const b = el('b', '', p.peak.name || tierName(pt)); b.style.color = rankColor(p.peak.name || tierName(pt));
+        pk.append(el('span', '', 'Peak'), b);
+        if (p.peak.act) pk.append(el('span', '', p.peak.act));
+      }
+      if (form) { const f = el('div', 'form'); f.title = 'Last ' + form.length + ' ranked games (oldest to newest)'; form.slice().reverse().forEach(w => f.append(el('i', w ? 'w' : 'l'))); pk.append(f); }
+      r.append(pk);
+    }
+    const s = p.stats, ph = '-', wr = p.act && p.act.games ? p.act.wins / p.act.games * 100 : null, st = el('div', 'stats');
+    st.append(
+      stat('K/D', s && s.kd != null ? fmt(s.kd, 2) : ph, tone(s && s.kd, 1.1, 0.9)),
+      stat('HS%', s && s.hs != null ? fmt(s.hs * 100, 0, '%') : ph, tone(s && s.hs != null ? s.hs * 100 : null, 25, 15)),
+      stat('ACS', s && s.acs != null ? fmt(s.acs) : ph, tone(s && s.acs, 230, 170)),
+      stat('ADR', s && s.adr != null ? fmt(s.adr) : ph, tone(s && s.adr, 150, 110)),
+      stat('Act win', wr != null ? fmt(wr, 0, '%') : ph, tone(wr, 55, 45)));
+    r.append(st);
+    if (s && s.acs != null) { const pf = el('div', 'perf ' + tone(s.acs, 230, 170)), i = el('i'); i.style.width = Math.min(100, Math.round(s.acs / 4)) + '%'; pf.append(i); r.append(pf); }
+    return r;
+  }
+  function team(title, cls, list) {
+    const t = el('section', 'team ' + cls);
+    const ranked = list.filter(p => p.rank && +p.rank.tier >= 3);
+    const avg = ranked.length ? Math.round(ranked.reduce((a, p) => a + +p.rank.tier, 0) / ranked.length) : 0;
+    const h = el('h2'); h.append(el('span', '', title), el('small', '', list.length + ' players' + (avg ? ' · avg ' + tierName(avg) : '')));
+    t.append(h); list.forEach(p => t.append(row(p))); return t;
+  }
+  function notice(title, msg) { app.replaceChildren(); const n = el('p', 'notice'); n.append(el('b', '', title), msg || ''); app.append(n); }
+  function setStatus(cls, text) { $('dot').className = 'dot ' + cls; $('stxt').textContent = text; }
+
+  let lastSig = '';
+  function draw(d, now) {
+    if (!d) { lastSig = ''; setStatus('', 'No data yet'); return notice('No live data yet', 'Start the desktop app and set its Website URL to this site.'); }
+    const age = Math.max(0, (now || Date.now()) - d.t), stale = age > STALE_MS;
+    if (REGIONS.includes(d.region)) region = d.region;
+    const ago = age < 60000 ? Math.round(age / 1000) + 's ago' : Math.round(age / 60000) + 'm ago';
+    if (stale) setStatus('warn', 'Desktop app offline · last update ' + ago);
+    else if (d.status === 'match') setStatus('live', 'In match');
+    else if (d.status === 'idle') setStatus('ok', 'Connected');
+    else if (d.status === 'error') setStatus('bad', 'Error in app');
+    else setStatus('', 'Waiting for VALORANT');
+    const sig = JSON.stringify([d.status, d.info, d.players, region, stale]);
+    if (sig === lastSig) return; lastSig = sig;
+    if (d.status !== 'match' || !(d.players || []).length) {
+      return notice(d.status === 'error' ? 'Something went wrong' : d.status === 'idle' ? 'Waiting for a match' : 'Waiting for VALORANT',
+        stale ? 'The desktop app has not reported for a while. Is it running?' : d.status === 'idle' ? 'Players appear once the game starts.' : 'Open VALORANT to start.');
+    }
+    app.replaceChildren();
+    if (stale) app.classList.add('stale'); else app.classList.remove('stale');
+    if (d.info && (d.info.map || d.info.queue)) {
+      const mb = el('div', 'matchbar'), l = el('div');
+      if (d.info.art && String(d.info.art).startsWith(ART)) mb.style.setProperty('--art', `url("${d.info.art}")`);
+      l.append(el('b', '', d.info.map || 'Match'), el('small', '', d.info.queue || '')); mb.append(l); app.append(mb);
+    }
+    const teams = el('div', 'teams');
+    teams.append(team('Enemy team', 'enemy', d.players.filter(p => !p.ally)), team('Your team', 'ally', d.players.filter(p => p.ally)));
+    app.append(teams);
+  }
+
+  function openGate(bad) { $('gp').textContent = bad ? 'wrong code, try again' : 'enter the access code'; $('gate').classList.add('open'); $('gc').value = ''; $('gc').focus(); }
+  $('gf').addEventListener('submit', e => {
+    e.preventDefault(); ACCESS = $('gc').value;
+    try { localStorage.setItem('vt:access', ACCESS); } catch (err) {}
+    $('gate').classList.remove('open'); poll();
+  });
+
+  let busy = false;
+  async function poll() {
+    if (busy || document.hidden) return; busy = true;
+    try {
+      const r = await fetch(API, { cache: 'no-store', headers: ACCESS ? { 'x-access': ACCESS } : {} });
+      if (r.status === 401) { setStatus('bad', 'Access code needed'); openGate(!!ACCESS); return; }
+      if (r.status === 404) { setStatus('bad', 'api/live.js missing'); return notice('api/live.js is not deployed', 'Add api/live.js to your project and redeploy.'); }
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) { setStatus('bad', 'Server error'); return notice('Server error', b.message || ('request failed (' + r.status + ')')); }
+      draw(b.data, b.now);
+    } catch (e) { setStatus('bad', 'Offline'); }
+    finally { busy = false; }
+  }
+  setInterval(poll, POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+  poll();
+})();
+</script>
+</body>
+</html>

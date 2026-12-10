@@ -1,0 +1,67 @@
+{
+  "name": "crashed-live",
+  "version": "1.0.0",
+  "description": "Live Valorant match tracker: ranks and stats for everyone in your match.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64 --publish never",
+    "release": "electron-builder --win nsis portable --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
+  },
+  "author": "you",
+  "build": {
+    "appId": "com.crashed.live",
+    "productName": "Crashed Live",
+    "publish": [{ "provider": "github", "owner": "crashcrashcrsh", "repo": "crashed-live" }],
+    "copyright": "Unofficial. Not affiliated with Riot Games.",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "icon.png",
+      "package.json"
+    ],
+    "afterPack": "scripts/afterPack.js",
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Crashed Live",
+      "runAfterFinish": true,
+      "artifactName": "CrashedLive-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "CrashedLive-Portable.exe"
+    }
+  }
+}

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://media.valorant-api.com data:; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'">
+<title>Crashed Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #070707; --card: rgba(16,16,16,0.82); --surface: rgba(255,255,255,0.04); --surface-hover: rgba(255,255,255,0.07);
+    --border: rgba(255,255,255,0.08); --border-hover: rgba(255,255,255,0.18);
+    --text-primary: #ececec; --text-secondary: #9a9a9a; --text-muted: #6a6a6a;
+    --win: #3ddc84; --loss: #ff5f56; --draw: #e0b84a; --accent: #b88ac9;
+    --sans: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  html, body { min-height: 100%; background: var(--bg); color: var(--text-primary); font-family: var(--sans); font-size: 14px; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  body { background: radial-gradient(900px 500px at 90% -10%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 60%), radial-gradient(700px 400px at -10% 110%, rgba(61,220,132,0.06), transparent 60%), var(--bg); }
+  main { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+  .notice { margin: 36vh 24px 0; text-align: center; color: var(--text-secondary); font-size: 14px; font-weight: 500; line-height: 1.5; }
+  .notice b { display: block; color: var(--text-primary); font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+  .team h2 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .03em; margin: 0 2px 7px; }
+  .team.enemy h2 { color: var(--loss); } .team.ally h2 { color: var(--win); }
+  .team h2 small { color: var(--text-muted); font-weight: 500; font-size: 11.5px; }
+  .t-g { color: var(--win); } .t-r { color: var(--loss); } .t-y { color: var(--draw); }
+
+  .row { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 7px; padding: 0.6rem 0.75rem 0.7rem 0.85rem;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 11%, transparent), transparent 60%), var(--surface); box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); }
+  .row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--tc, #555); }
+  .row.self { border-color: rgba(184,138,201,.55); background: linear-gradient(90deg, rgba(184,138,201,.2), rgba(184,138,201,.04)), var(--surface); }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .agent { width: 38px; height: 38px; border-radius: 9px; background: var(--surface-hover); box-shadow: 0 0 0 1px var(--border); flex: none; }
+  .who { flex: 1; min-width: 0; }
+  .name { font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name i { font-style: normal; font-weight: 500; color: var(--text-muted); }
+  .sub { font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 1px; display: flex; gap: 6px; align-items: center; }
+  .tag { font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); background: var(--surface-hover); border-radius: 5px; padding: .06rem .38rem; }
+  .tag.me { color: #120a16; background: var(--accent); }
+  .rank { display: flex; align-items: center; gap: 8px; text-align: right; }
+  .rank img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tc, transparent) 55%, transparent)); }
+  .r1 { font-size: 13px; font-weight: 800; color: var(--tc); line-height: 1.15; }
+  .r2 { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+  .r2 .up { color: var(--win); } .r2 .down { color: var(--loss); }
+  .peak { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
+  .peak img { width: 16px; height: 16px; object-fit: contain; }
+  .peak b { font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 8px; }
+  .stat { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .2rem .3rem .5rem; }
+  .stat::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 2px; border-radius: 2px; background: var(--accent); opacity: .55; }
+  .stat small { display: block; font-size: 10px; font-weight: 500; color: var(--text-muted); }
+  .stat b { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+  .smeta { margin-top: 6px; font-size: 10.5px; font-weight: 500; color: var(--text-muted); display: flex; gap: 6px; align-items: center; }
+  .smeta b { font-weight: 700; color: var(--text-secondary); }
+  .smeta .ld { animation: sk 1.2s linear infinite; background: linear-gradient(90deg, var(--text-muted), var(--text-primary), var(--text-muted)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .perf { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.05); }
+  .perf i { display: block; height: 100%; background: currentColor; opacity: .85; }
+  .skel { height: 11px; width: 60%; border-radius: 6px; background: linear-gradient(90deg, var(--surface), var(--surface-hover), var(--surface)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+  @keyframes sk { to { background-position: -200% 0; } }
+  footer { text-align: center; font-size: 11px; color: var(--text-muted); padding: 0 0 12px; }
+
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; user-select: none; }
+  #bar { flex: none; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; background: rgba(10,10,10,0.92); border-bottom: 1px solid var(--border); -webkit-app-region: drag; }
+  #bar button, #bar select { -webkit-app-region: no-drag; }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+  .brand img { width: 20px; height: 20px; border-radius: 5px; }
+  .brand b { color: var(--text-primary); font-weight: 800; letter-spacing: -0.01em; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #555; }
+  .dot.ok { background: var(--win); box-shadow: 0 0 8px var(--win); } .dot.live { background: var(--accent); box-shadow: 0 0 8px var(--accent); } .dot.bad { background: var(--loss); }
+  .btns { margin-left: auto; display: flex; gap: 2px; }
+  .ib { width: 32px; height: 28px; display: grid; place-items: center; font: inherit; color: var(--text-secondary); background: none; border: 0; border-radius: 7px; cursor: pointer; transition: background .15s, color .15s; }
+  .ib:hover { background: var(--surface-hover); color: var(--text-primary); }
+  .ib.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .ib.x:hover { background: var(--loss); color: #fff; }
+  .ib svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  main { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; user-select: text; }
+  footer { flex: none; padding: 6px 0 8px; }
+  #panel { position: fixed; top: 40px; right: 0; bottom: 0; width: min(320px, 100%); z-index: 20; transform: translateX(102%); transition: transform .22s ease; background: #101010; border-left: 1px solid var(--border-hover); padding: 14px; overflow-y: auto; box-shadow: -18px 0 40px rgba(0,0,0,.5); }
+  #panel.open { transform: none; }
+  #panel h3 { font-size: 15px; font-weight: 800; margin-bottom: 12px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+  .opt small { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 2px; max-width: 190px; }
+  .sw { flex: none; width: 36px; height: 20px; border-radius: 999px; background: #444; border: 0; position: relative; cursor: pointer; transition: background .15s; }
+  .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw.on { background: var(--win); } .sw.on::after { transform: translateX(16px); }
+  select, input[type=range] { font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .5rem; outline: none; }
+  input[type=range] { padding: 0; width: 120px; accent-color: var(--accent); }
+  .link { width: 100%; margin-top: 12px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-primary); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 9px; padding: .5rem; cursor: pointer; }
+  .link:hover { border-color: var(--border-hover); } .link.danger:hover { border-color: var(--loss); color: var(--loss); }
+  .matchbar { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: .65rem .85rem; background: var(--surface); }
+  .matchbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) center / cover no-repeat; opacity: .4; -webkit-mask-image: linear-gradient(270deg, #000, transparent 80%); mask-image: linear-gradient(270deg, #000, transparent 80%); }
+  .matchbar b { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+  .matchbar small { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+  .form { display: flex; gap: 3px; margin-left: auto; }
+  .form i { width: 14px; height: 5px; border-radius: 3px; background: #4a4a4a; }
+  .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
+  .nm-link { cursor: pointer; } .nm-link:hover { text-decoration: underline; }
+  .opt.col { flex-direction: column; align-items: stretch; }
+  .opt.col small { max-width: none; }
+  input[type=text], input[type=password] { font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .4rem .55rem; outline: none; user-select: text; }
+  input[type=text]:focus, input[type=password]:focus { border-color: var(--border-hover); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } #panel { transition: none; } }
+</style>
+</head>
+<body>
+<header id="bar">
+  <div class="brand"><img src="icon.png" alt=""><span><b>crashed</b> live</span></div>
+  <div class="status"><i class="dot" id="dot"></i><span id="stxt">Starting</span></div>
+  <div class="btns">
+    <button class="ib" id="bRefresh" title="Refresh match" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+    <button class="ib" id="bPin" title="Always on top" aria-label="Always on top"><svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 3h6l-1 6 4 4H6l4-4z"/></svg></button>
+    <button class="ib" id="bSet" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="ib" id="bMin" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button class="ib x" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+</header>
+<aside id="panel" aria-label="Settings">
+  <h3>Settings</h3>
+  <div class="opt"><span>Always on top<small>Keep the window above the game</small></span><button class="sw" data-k="alwaysOnTop" role="switch"></button></div>
+  <div class="opt"><span>Opacity</span><input type="range" id="op" min="40" max="100" step="5"></div>
+  <div class="opt"><span>Start with Windows</span><button class="sw" data-k="startup" role="switch"></button></div>
+  <div class="opt"><span>Close to tray<small>Closing hides the app. Quit from the tray icon</small></span><button class="sw" data-k="closeToTray" role="switch"></button></div>
+  <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
+  <div class="opt"><span>Show on match start<small>Pop the window up when a match begins</small></span><button class="sw" data-k="autoShow" role="switch"></button></div>
+  <div class="opt"><span>Send match to website<small>Lets live.html on your site show the lobby</small></span><button class="sw" data-k="sendLive" role="switch"></button></div>
+  <div class="opt col"><span>Website URL<small>Click a player name to open their profile on your tracker site</small></span><input type="text" id="site" placeholder="https://your-site.vercel.app" spellcheck="false" autocomplete="off">
+    <small id="siteStat"></small>
+    <span style="margin-top:8px">Access code<small>Same as ACCESS_CODE on your site. Leave empty if you did not set one</small></span><input type="password" id="acc" autocomplete="off" spellcheck="false" aria-label="access code"></div>
+  <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
+    <select id="sd"><option value="quick">Last 5 games</option><option value="recent">Last 20 games</option><option value="act">Whole act</option></select></div>
+  <div class="opt"><span>Region<small>Auto reads it from VALORANT</small></span>
+    <select id="rg"><option value="auto">Auto</option><option value="na">NA</option><option value="eu">EU</option><option value="ap">AP</option><option value="kr">KR</option><option value="latam">LATAM</option><option value="br">BR</option></select></div>
+  <button class="link" id="bQuit">Quit app</button>
+</aside>
+<main id="app"></main>
+<footer>unofficial · not affiliated with riot games</footer>
+<script>
+const app = document.getElementById('app');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const RANK_COLORS = { iron: '#6b6b6b', bronze: '#a0693a', silver: '#b9c0c7', gold: '#e0b84a', platinum: '#3fb5c8', diamond: '#b57be0', ascendant: '#3ddc84', immortal: '#e0485b', radiant: '#f5e27a' };
+const rankColor = (n) => RANK_COLORS[String(n || '').split(' ')[0].toLowerCase()] || '#555';
+// same thresholds as the website: green at/above good, red at/below bad, yellow between
+const tone = (v, good, bad) => v == null || !isFinite(v) ? '' : v >= good ? 't-g' : v <= bad ? 't-r' : 't-y';
+const TIER_WORDS = ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Ascendant', 'Immortal'];
+const tierName = (t) => t >= 27 ? 'Radiant' : t >= 3 ? TIER_WORDS[Math.floor((t - 3) / 3)] + ' ' + ((t - 3) % 3 + 1) : 'Unranked';
+const fmt = (n, d = 0, suf = '') => n == null || !isFinite(n) ? '-' : n.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }) + suf;
+
+function stat(label, value, cls) { const s = el('div', 'stat'); s.append(el('small', '', label), el('b', cls || '', value)); return s; }
+
+function row(p) {
+  const col = p.rank && p.rank.tier >= 3 ? rankColor(p.rank.name) : '#555';
+  const r = el('div', 'row' + (p.self ? ' self' : '')); r.style.setProperty('--tc', col);
+  const top = el('div', 'top');
+  const ag = el('img', 'agent'); if (p.agent.icon) ag.src = p.agent.icon; ag.alt = p.agent.name;
+  const who = el('div', 'who');
+  const showName = !p.hidden && p.name;
+  const name = el('div', 'name');
+  if (p.self) name.textContent = 'You';
+  else if (showName) {
+    const i = p.name.lastIndexOf('#'); name.append(p.name.slice(0, i)); name.append(el('i', '', p.name.slice(i)));
+    if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open profile on your site'; name.addEventListener('click', () => window.api.openProfile({ name: p.name, puuid: p.puuid })); }
+  }
+  else name.textContent = p.agent.name;
+  const sub = el('div', 'sub');
+  if (p.self) sub.append(el('span', 'tag me', 'you'));
+  else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
+  sub.append(el('span', '', showName || p.self ? p.agent.name : 'streamer mode'));
+  who.append(name, sub);
+
+  const rank = el('div', 'rank'), txt = el('div');
+  if (p.rank) {
+    if (p.rank.icon) { const ri = el('img'); ri.src = p.rank.icon; ri.alt = p.rank.name; rank.append(ri); }
+    txt.append(el('div', 'r1', p.rank.name));
+    const r2 = el('div', 'r2', p.rank.tier >= 3 && p.rr != null ? fmt(p.rr) + ' rr' : 'unranked');
+    if (p.last) { const c = el('span', p.last > 0 ? 'up' : 'down', ' ' + (p.last > 0 ? '+' : '') + p.last); r2.append(c); }
+    txt.append(r2);
+  } else if (p.failed) txt.append(el('div', 'r2', 'unavailable, retrying'));
+  else txt.append(el('div', 'skel'));
+  rank.append(txt);
+  top.append(ag, who, rank);
+  r.append(top);
+
+  const hasPeak = p.peak && p.peak.tier >= 3, form = p.stats && p.stats.form && p.stats.form.length ? p.stats.form : null;
+  if (hasPeak || form) {
+    const pk = el('div', 'peak');
+    if (hasPeak) {
+      if (p.peak.icon) { const pi = el('img'); pi.src = p.peak.icon; pi.alt = ''; pk.append(pi); }
+      const b = el('b', '', p.peak.name); b.style.color = rankColor(p.peak.name);
+      pk.append(el('span', '', 'Peak'), b);
+      if (p.peak.act) pk.append(el('span', '', p.peak.act));
+    }
+    if (form) {
+      const f = el('div', 'form'); f.title = 'Last ' + form.length + ' ranked games (oldest to newest)';
+      form.slice().reverse().forEach((w) => f.append(el('i', w ? 'w' : 'l')));
+      pk.append(f);
+    }
+    r.append(pk);
+  }
+
+  const s = p.stats, ph = p.loading ? '...' : '-';
+  const wr = p.act ? p.act.wins / p.act.games * 100 : null;
+  const st = el('div', 'stats');
+  st.append(
+    stat('K/D', s?.kd != null ? fmt(s.kd, 2) : ph, tone(s?.kd, 1.1, 0.9)),
+    stat('HS%', s?.hs != null ? fmt(s.hs * 100, 0, '%') : ph, tone(s?.hs != null ? s.hs * 100 : null, 25, 15)),
+    stat('ACS', s?.acs != null ? fmt(s.acs) : ph, tone(s?.acs, 230, 170)),
+    stat('ADR', s?.adr != null ? fmt(s.adr) : ph, tone(s?.adr, 150, 110)),
+    stat('Act win', wr != null ? fmt(wr, 0, '%') : '-', tone(wr, 55, 45)),
+  );
+  r.append(st);
+  if (s && s.n) {
+    const m = el('div', 'smeta');
+    const label = s.scope === 'act' ? 'This act' : 'Last';
+    const of = s.of && s.n < s.of ? fmt(s.n) + ' / ' + fmt(s.of) : fmt(s.n);
+    m.append(el('b', '', label), el('span', '', of + (s.n === 1 ? ' game' : ' games') + (s.capped ? ' (most recent)' : '')));
+    if (p.deepening) m.append(el('span', 'ld', 'loading more…'));
+    st.after(m);
+  }
+  if (s?.acs != null) { const pf = el('div', 'perf ' + tone(s.acs, 230, 170)); const i = el('i'); i.style.width = Math.min(100, Math.round(s.acs / 4)) + '%'; pf.append(i); r.append(pf); }
+  return r;
+}
+
+function team(title, cls, list) {
+  const t = el('section', 'team ' + cls);
+  const ranked = list.filter((p) => p.rank && p.rank.tier >= 3);
+  const avg = ranked.length ? Math.round(ranked.reduce((a, p) => a + p.rank.tier, 0) / ranked.length) : 0;
+  const h = el('h2'); h.append(el('span', '', title), el('small', '', list.length + ' players' + (avg ? ' · avg ' + tierName(avg) : '')));
+  t.append(h); list.forEach((p) => t.append(row(p)));
+  return t;
+}
+
+
+let SET = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: '', sendLive: true, accessCode: '', statsDepth: 'act' }, LAST = { status: 'waiting' };
+const $ = (id) => document.getElementById(id);
+function applySet(s) {
+  SET = s;
+  document.querySelectorAll('.sw').forEach((b) => { const on = !!s[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  $('bPin').classList.toggle('on', !!s.alwaysOnTop);
+  $('op').value = Math.round(s.opacity * 100); $('rg').value = s.region; $('sd').value = s.statsDepth || 'act';
+  if (document.activeElement !== $('site')) $('site').value = s.siteUrl || '';
+  if (document.activeElement !== $('acc')) $('acc').value = s.accessCode || '';
+  render(LAST);
+}
+document.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => window.api.setSettings({ [b.dataset.k]: !SET[b.dataset.k] })));
+$('op').addEventListener('input', (e) => window.api.setSettings({ opacity: +e.target.value / 100 }));
+$('acc').addEventListener('change', (e) => window.api.setSettings({ accessCode: e.target.value }));
+function showSite(s) { const t = $('siteStat'); t.textContent = s && s.msg ? s.msg : ''; t.style.color = s && s.ok === false ? 'var(--loss)' : s && s.ok ? 'var(--win)' : ''; }
+window.api.getSite().then(showSite); window.api.onSite(showSite);
+$('site').addEventListener('change', (e) => window.api.setSettings({ siteUrl: e.target.value }));
+$('sd').addEventListener('change', (e) => window.api.setSettings({ statsDepth: e.target.value }));
+$('rg').addEventListener('change', (e) => window.api.setSettings({ region: e.target.value }));
+$('bPin').addEventListener('click', () => window.api.setSettings({ alwaysOnTop: !SET.alwaysOnTop }));
+$('bSet').addEventListener('click', () => { const p = $('panel'); p.classList.toggle('open'); $('bSet').classList.toggle('on', p.classList.contains('open')); });
+$('bMin').addEventListener('click', () => window.api.minimize());
+$('bClose').addEventListener('click', () => window.api.close());
+$('bQuit').addEventListener('click', () => window.api.quit());
+$('bRefresh').addEventListener('click', () => window.api.refresh());
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('panel').classList.remove('open'); $('bSet').classList.remove('on'); } });
+function setStatus(s) {
+  const d = $('dot'), t = $('stxt');
+  if (s.status === 'match') { d.className = 'dot live'; t.textContent = 'In match'; }
+  else if (s.status === 'idle') { d.className = 'dot ok'; t.textContent = 'Connected'; }
+  else if (s.status === 'error') { d.className = 'dot bad'; t.textContent = 'Error'; }
+  else { d.className = 'dot'; t.textContent = 'Waiting for VALORANT'; }
+}
+
+function render(s) {
+  LAST = s; setStatus(s);
+  app.replaceChildren();
+  if (s.status !== 'match') {
+    const n = el('p', 'notice');
+    n.append(el('b', '', s.status === 'error' ? 'Something went wrong' : s.status === 'idle' ? 'Waiting for a match' : 'Waiting for VALORANT'), s.msg || '');
+    app.append(n); return;
+  }
+  if (s.info && (s.info.map || s.info.queue)) {
+    const mb = el('div', 'matchbar'), l = el('div');
+    if (s.info.art && String(s.info.art).startsWith('https://media.valorant-api.com/')) mb.style.setProperty('--art', `url("${s.info.art}")`);
+    l.append(el('b', '', s.info.map || 'Match'), el('br'), el('small', '', s.info.queue || ''));
+    mb.append(l); app.append(mb);
+  }
+  const enemy = s.players.filter((p) => !p.ally), ally = s.players.filter((p) => p.ally);
+  app.append(team('Enemy team', 'enemy', enemy));
+  if (!SET.hideAlly) app.append(team('Your team', 'ally', ally));
+}
+window.api.getSettings().then(applySet);
+window.api.onSettings(applySet);
+window.api.getState().then(render);
+window.api.onState(render);
+</script>
+</body>
+</html>

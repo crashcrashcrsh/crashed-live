@@ -1,0 +1,537 @@
+// Crashed Live: reads the local Riot Client, then the live-match (core-game) endpoints.
+// Endpoints: https://valapidocs.techchrism.me/
+// Rules baked in:
+//  - Pre-game (agent select) endpoints are never called, so enemies only appear once the match is live.
+//  - Players with "Incognito" (streamer mode) on are shown by agent only. Their names are never requested.
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+
+const LOCAL = process.env.LOCALAPPDATA || '';
+const LOCKFILE = path.join(LOCAL, 'Riot Games', 'Riot Client', 'Config', 'lockfile');
+const LOGFILE = path.join(LOCAL, 'VALORANT', 'Saved', 'Logs', 'ShooterGame.log');
+const POLL_MS = 5000;
+const PLATFORM = Buffer.from(JSON.stringify({
+  platformType: 'PC', platformOS: 'Windows',
+  platformOSVersion: '10.0.19042.1.256.64bit', platformChipset: 'Unknown',
+})).toString('base64');
+
+let win, current = { status: 'waiting', msg: 'Open VALORANT to start.' };
+let region = null, matchId = null, busy = false, clientVersion = null;
+const agents = {}, maps = {}, mmrCache = new Map(), statsCache = new Map();
+
+/* ---------- helpers ---------- */
+function request(url, { method = 'GET', headers = {}, body, insecure = false } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const data = body ? JSON.stringify(body) : null;
+    const req = https.request({
+      hostname: u.hostname, port: u.port || 443, path: u.pathname + u.search, method,
+      headers: { ...headers, ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}) },
+      rejectUnauthorized: !insecure, timeout: 12000,
+    }, (res) => {
+      let buf = '';
+      res.on('data', (c) => (buf += c));
+      res.on('end', () => { let json = null; try { json = JSON.parse(buf); } catch {} resolve({ status: res.statusCode, json }); });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    if (data) req.write(data);
+    req.end();
+  });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function limiter(n) {
+  let active = 0; const q = [];
+  const next = () => {
+    if (active >= n || !q.length) return;
+    active++; const { fn, res, rej } = q.shift();
+    fn().then(res, rej).finally(() => { active--; next(); });
+  };
+  return (fn) => new Promise((res, rej) => { q.push({ fn, res, rej }); next(); });
+}
+const limit = limiter(5);
+
+const TIER_NAMES = ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Ascendant', 'Immortal'];
+function tierName(t) {
+  if (t === 27) return 'Radiant';
+  if (t < 3) return 'Unranked';
+  return `${TIER_NAMES[Math.floor((t - 3) / 3)]} ${((t - 3) % 3) + 1}`;
+}
+const TIER_SET = '03621f52-342b-cf4e-4f86-9350a49c6d04';
+const tierIcon = (t) => (t >= 3 ? `https://media.valorant-api.com/competitivetiers/${TIER_SET}/${t}/largeicon.png` : null);
+const rankObj = (t) => ({ tier: t, name: tierName(t), icon: tierIcon(t) });
+// act labels (E9A3, V26A5) built the same way as the website
+const seasonLabels = {};
+let curAct = null;                                  // { id, start } newest act that has already started
+const prettyAct = (sh) => { const m = /^e(\d+)a(\d+)$/i.exec(sh); if (!m) return sh.toUpperCase(); const e = +m[1]; return e >= 10 ? `V${e + 15}A${m[2]}` : `E${e}A${m[2]}`; };
+
+function push(s) {
+  current = s;
+  if (win && !win.isDestroyed()) win.webContents.send('state', s);
+  queueSend();
+}
+
+/* ---------- static assets (agent + rank icons) ---------- */
+async function loadAssets() {
+  try {
+    const a = await request('https://valorant-api.com/v1/agents?isPlayableCharacter=true');
+    for (const x of a.json.data) agents[x.uuid.toLowerCase()] = { name: x.displayName, icon: x.displayIcon };
+    const mp = await request('https://valorant-api.com/v1/maps');
+    for (const x of mp.json.data) if (x.mapUrl) maps[x.mapUrl.toLowerCase()] = { name: x.displayName, art: x.listViewIcon || x.splash || null };
+    const se = await request('https://valorant-api.com/v1/seasons');
+    for (const x of se.json.data) {
+      const m = /Season_Episode(V?)(\d+)(?:-\d+)?_Act(\d+)/i.exec(x.assetPath || '');
+      if (x.parentUuid && m) {
+        seasonLabels[x.uuid.toLowerCase()] = m[1].toUpperCase() === 'V' ? `V${m[2]}A${m[3]}` : prettyAct(`e${m[2]}a${m[3]}`);
+        const start = Date.parse(x.startTime);
+        if (start <= Date.now() && (!curAct || start > curAct.start)) curAct = { id: x.uuid.toLowerCase(), start };
+      }
+    }
+    const v = await request('https://valorant-api.com/v1/version');
+    clientVersion = v.json.data.riotClientVersion;
+  } catch (e) { console.error('asset load failed', e.message); }
+}
+
+/* ---------- local Riot Client ---------- */
+async function getAuth() {
+  const [, , port, password] = fs.readFileSync(LOCKFILE, 'utf8').split(':');
+  const basic = 'Basic ' + Buffer.from('riot:' + password).toString('base64');
+  const r = await request(`https://127.0.0.1:${port}/entitlements/v1/token`, { headers: { Authorization: basic }, insecure: true });
+  if (r.status !== 200) throw new Error('local auth failed');
+  return { token: r.json.accessToken, ent: r.json.token, puuid: r.json.subject };
+}
+const REGION_MAP = {
+  na: { region: 'na', shard: 'na' }, eu: { region: 'eu', shard: 'eu' }, ap: { region: 'ap', shard: 'ap' },
+  kr: { region: 'kr', shard: 'kr' }, latam: { region: 'latam', shard: 'na' }, br: { region: 'br', shard: 'na' },
+};
+function getRegion() {
+  if (settings.region !== 'auto' && REGION_MAP[settings.region]) return REGION_MAP[settings.region];
+  if (region) return region;
+  try {
+    const log = fs.readFileSync(LOGFILE, 'utf8');
+    const m = log.match(/https:\/\/glz-([a-z0-9]+)-1\.([a-z0-9]+)\.a\.pvp\.net/);
+    if (m) region = { region: m[1], shard: m[2] };
+  } catch {}
+  return region;
+}
+async function riotHeaders(auth) {
+  if (!clientVersion) await loadAssets();
+  return {
+    Authorization: 'Bearer ' + auth.token,
+    'X-Riot-Entitlements-JWT': auth.ent,
+    'X-Riot-ClientPlatform': PLATFORM,
+    'X-Riot-ClientVersion': clientVersion || '',
+  };
+}
+async function pdGet(pd, h, p) {
+  for (let i = 0; i < 3; i++) {
+    const r = await request(pd + p, { headers: h });
+    if (r.status !== 429) return r;
+    await sleep(1500 * (i + 1));
+  }
+  return { status: 429, json: null };
+}
+
+/* ---------- rank + stats ---------- */
+// Lookups are cached with an expiry. A failed or rate limited lookup is never cached (it used to show up as "unranked" for the rest of the session).
+const MMR_TTL = 5 * 60 * 1000, STATS_TTL = 10 * 60 * 1000;
+const fresh = (e, ttl) => e && Date.now() - e.t < ttl;
+async function getMMR(pd, h, puuid) {
+  const hit = mmrCache.get(puuid);
+  if (fresh(hit, MMR_TTL)) return hit.v;
+  const r = await limit(() => pdGet(pd, h, `/mmr/v1/players/${puuid}`));
+  if (r.status !== 404 && (r.status !== 200 || !r.json)) throw new Error(`rank lookup failed (${r.status})`);
+  const j = r.json || {};
+  const lcu = j.LatestCompetitiveUpdate;
+  const seasons = j.QueueSkills?.competitive?.SeasonalInfoBySeasonID || {};
+  let peak = 0, peakSeason = '';
+  for (const [sid, s] of Object.entries(seasons)) for (const t of Object.keys(s.WinsByTier || {})) if (+t > peak) { peak = +t; peakSeason = sid; }
+  const cur = lcu ? seasons[lcu.SeasonID] : null;
+  const out = {
+    tier: lcu?.TierAfterUpdate ?? 0,
+    rr: lcu?.RankedRatingAfterUpdate ?? null,
+    peak,
+    peakAct: seasonLabels[peakSeason.toLowerCase()] || '',
+    last: lcu?.RankedRatingEarned ?? null,
+    actWins: cur?.NumberOfWins ?? null,
+    actGames: cur?.NumberOfGames ?? null,
+  };
+  mmrCache.set(puuid, { t: Date.now(), v: out });
+  return out;
+}
+/* ---------- match records (disk cache) ---------- */
+// A finished match never changes, so each one is read from Riot once and kept as a tiny record for all 10 players
+// (kills, deaths, score, damage, headshots, shots, won). Records live in userData/matchrecs.json, so stats for people
+// you have seen before (and your own games) are instant, and a lobby only needs the matches it has not seen.
+const recs = new Map();                              // matchId -> { t, r (rounds), p: { puuid: [k, d, score, dmg, hs, shots, won] } }
+let recDirty = false;
+const recFile = () => path.join(app.getPath('userData'), 'matchrecs.json');
+function loadRecs() { try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(recFile(), 'utf8')))) recs.set(k, v); } catch {} }
+function saveRecs() {
+  if (!recDirty) return; recDirty = false;
+  try {
+    if (recs.size > 6000) {                          // keep the newest 6000 matches
+      const keep = [...recs.entries()].sort((a, b) => b[1].t - a[1].t).slice(0, 6000);
+      recs.clear(); keep.forEach(([k, v]) => recs.set(k, v));
+    }
+    fs.writeFileSync(recFile(), JSON.stringify(Object.fromEntries(recs)));
+  } catch {}
+}
+function compact(det) {
+  const won = {}; (det.teams || []).forEach((t) => { won[t.teamId] = !!t.won; });
+  const acc = {};
+  for (const pl of det.players || []) acc[pl.subject] = [pl.stats?.kills || 0, pl.stats?.deaths || 0, pl.stats?.score || 0, 0, 0, 0, won[pl.teamId] ? 1 : 0];
+  for (const rd of det.roundResults || []) for (const ps of rd.playerStats || []) {
+    const a = acc[ps.subject]; if (!a) continue;
+    for (const dm of ps.damage || []) { a[3] += dm.damage || 0; a[4] += dm.headshots || 0; a[5] += (dm.headshots || 0) + (dm.bodyshots || 0) + (dm.legshots || 0); }
+  }
+  return { t: det.matchInfo?.gameStartMillis || 0, r: (det.roundResults || []).length, p: acc };
+}
+const inflight = new Map();
+// returns the record, a { gone } marker when Riot no longer has the match, or null on a temporary failure (not cached, retried later)
+function getRec(pd, h, id) {
+  if (recs.has(id)) return Promise.resolve(recs.get(id));
+  if (!inflight.has(id)) inflight.set(id, limit(() => pdGet(pd, h, `/match-details/v1/matches/${id}`)).then((r) => {
+    if (r.status === 200 && r.json) { const c = compact(r.json); recs.set(id, c); recDirty = true; return c; }
+    if (r.status === 404) { const g = { t: 0, r: 0, p: {}, gone: 1 }; recs.set(id, g); recDirty = true; return g; }
+    return null;
+  }, () => null).finally(() => inflight.delete(id)));
+  return inflight.get(id);
+}
+
+/* ---------- stats from records ---------- */
+// ranked game ids of one player, newest first. stops at `since` (ms, 0 = no limit) or after `max` games
+async function getHistory(pd, h, puuid, since, max) {
+  const out = [];
+  for (let start = 0; out.length < max && start < 600;) {
+    const want = Math.min(20, max - out.length);
+    const r = await limit(() => pdGet(pd, h, `/match-history/v1/history/${puuid}?startIndex=${start}&endIndex=${start + want}&queue=competitive`));
+    if (r.status !== 200) { if (!start) throw new Error(`history lookup failed (${r.status})`); break; }
+    const page = r.json?.History || [];
+    if (!page.length) break;
+    for (const x of page) {
+      const t = x.GameStartTime || 0;
+      if (since && t < since) return out;
+      out.push({ id: x.MatchID, t });
+    }
+    start += want;
+  }
+  return out;
+}
+// totals divided by totals (not an average of per-game averages), same as the website
+function computeStats(puuid, ids) {
+  let k = 0, d = 0, sc = 0, dmg = 0, hs = 0, shots = 0, rounds = 0, wins = 0, n = 0;
+  const form = [];                                   // last results, newest first (true = win)
+  for (const x of ids) {
+    const rec = recs.get(x.id), a = rec && rec.p && rec.p[puuid];
+    if (!a) continue;
+    n++; k += a[0]; d += a[1]; sc += a[2]; dmg += a[3]; hs += a[4]; shots += a[5]; rounds += rec.r;
+    if (a[6]) wins++;
+    if (form.length < 5) form.push(!!a[6]);
+  }
+  return { n, kd: n ? (d ? k / d : k) : null, hs: shots ? hs / shots : null, acs: rounds ? sc / rounds : null, adr: rounds ? dmg / rounds : null, wins, form };
+}
+// quick pass: the newest 5 ranked games (this is what shows first)
+async function getStats(pd, h, puuid) {
+  const hit = statsCache.get(puuid);
+  if (fresh(hit, STATS_TTL)) return hit.v;
+  const ids = await getHistory(pd, h, puuid, 0, 5);
+  await Promise.all(ids.map((x) => getRec(pd, h, x.id)));
+  const out = computeStats(puuid, ids);
+  if (ids.length && !out.n) throw new Error('match details unavailable');
+  out.scope = 'last';
+  statsCache.set(puuid, { t: Date.now(), v: out });
+  return out;
+}
+
+/* ---------- widen the stats to the whole act (or last 20), in the background ---------- */
+// Settings -> Stats depth. Every player is read in small turns (CHUNK matches each, round robin, 3 requests at a time) so
+// the whole lobby fills in together instead of one player at a time, and the rate limit is never hammered.
+const DEPTHS = { quick: 5, recent: 20, act: Infinity };
+const ACT_CAP = 150;                                 // never read more than this many ranked games per player
+const CHUNK = 8;
+const deepQ = limiter(3);
+function deepen(lv, p, pd, h) {
+  const depth = DEPTHS[settings.statsDepth] ?? DEPTHS.act;
+  if (!(depth > 5) || p.deepStarted) return;
+  if (depth === Infinity && !curAct) return;         // act start unknown (assets did not load): stay on the quick stats
+  p.deepStarted = true; p.deepening = true;
+  const since = depth === Infinity ? curAct.start : 0, max = Math.min(depth, ACT_CAP);
+  const st = { ids: null, pos: 0, retry: [], pass: 0 };
+  const apply = () => {
+    if (live !== lv) return;
+    const ids = st.ids.slice(0, st.pos).filter((x) => !(recs.get(x.id) || {}).gone);
+    const s = computeStats(p.puuid, ids);
+    if (s.n) {
+      s.scope = depth === Infinity ? 'act' : 'last';
+      s.of = st.ids.length;                          // games that will be read in total
+      s.capped = depth === Infinity && st.ids.length >= max;
+      p.stats = s;
+    }
+    pushLive();
+  };
+  const turn = async () => {
+    if (live !== lv) return false;
+    try {
+      if (!st.ids) { st.ids = await getHistory(pd, h, p.puuid, since, max); apply(); }
+      let slice = st.ids.slice(st.pos, st.pos + CHUNK);
+      if (slice.length) st.pos += slice.length;
+      else if (st.retry.length && st.pass < 2) { slice = st.retry.splice(0, CHUNK); st.pass++; await sleep(4000); }   // matches Riot did not answer: try again once or twice
+      if (!slice.length) return false;
+      const got = await Promise.all(slice.map((x) => getRec(pd, h, x.id)));
+      got.forEach((g, i) => { if (!g) st.retry.push(slice[i]); });
+      apply();
+      return st.pos < st.ids.length || st.retry.length > 0;
+    } catch (e) { console.error('deep stats failed', e.message); return false; }
+  };
+  const go = () => deepQ(turn).then((more) => {
+    if (more && live === lv) return go();
+    p.deepening = false; if (live === lv) { if (st.ids) apply(); else pushLive(); }
+  });
+  go();
+}
+
+
+/* ---------- live match ---------- */
+const QUEUES = { competitive: 'Competitive', unrated: 'Unrated', swiftplay: 'Swiftplay', spikerush: 'Spike Rush', deathmatch: 'Deathmatch', hurm: 'Team Deathmatch', ggteam: 'Escalation', snowball: 'Snowball Fight', premier: 'Premier', 'premier-seasonmatch': 'Premier' };
+const queueName = (q) => (q ? QUEUES[String(q).toLowerCase()] || String(q).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Custom');
+let live = null;                                     // { id, pd, info, players, lastRetry } for the match on screen
+function pushLive() { if (live) push({ status: 'match', info: live.info, players: live.players.map((p) => ({ ...p })) }); }
+
+async function fillPlayer(lv, p, pd, h) {
+  p.loading = true; p.failed = false;
+  try {
+    const mmr = await getMMR(pd, h, p.puuid);
+    if (live !== lv) return;
+    p.rank = rankObj(mmr.tier); p.peak = { ...rankObj(mmr.peak), act: mmr.peakAct }; p.rr = mmr.rr; p.last = mmr.last;
+    p.act = mmr.actGames ? { wins: mmr.actWins, games: mmr.actGames } : null;
+    pushLive();
+    p.stats = await getStats(pd, h, p.puuid);
+    if (live === lv) { pushLive(); deepen(lv, p, pd, h); }
+  } catch (e) { p.failed = true; console.error('player lookup failed', e.message); }
+  p.loading = false;
+  if (live === lv) pushLive();
+}
+
+async function buildMatch(reg, auth, h, id) {
+  const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
+  const pd = `https://pd.${reg.shard}.a.pvp.net`;
+  const m = await request(`${glz}/core-game/v1/matches/${id}`, { headers: h });
+  if (m.status !== 200 || !Array.isArray(m.json?.Players)) throw new Error(`match lookup failed (${m.status})`);
+  const me = m.json.Players.find((p) => p.Subject === auth.puuid);
+  if (!me) throw new Error('you are not in this match');
+  const players = m.json.Players.map((p) => ({
+    puuid: p.Subject,
+    ally: p.TeamID === me.TeamID,
+    self: p.Subject === auth.puuid,
+    hidden: !!p.PlayerIdentity?.Incognito,
+    agent: agents[p.CharacterID?.toLowerCase()] || { name: 'Unknown', icon: null },
+    name: null, rank: null, peak: null, stats: null, rr: null, act: null, loading: true, failed: false,
+  }));
+  const mp = maps[String(m.json.MapID || '').toLowerCase()];
+  const info = { map: mp?.name || '', art: mp?.art || null, queue: queueName(m.json.MatchmakingData?.QueueID) };
+  // Names: only for players who are NOT hidden. Hidden players are never looked up. Names are optional: a failure here does not stop the match.
+  const ids = players.filter((p) => !p.hidden && !p.self).map((p) => p.puuid);
+  if (ids.length) {
+    try {
+      const r = await request(`${pd}/name-service/v2/players`, { method: 'PUT', headers: h, body: ids });
+      for (const n of Array.isArray(r.json) ? r.json : []) {
+        const p = players.find((x) => x.puuid === n.Subject);
+        if (p) p.name = `${n.GameName}#${n.TagLine}`;
+      }
+    } catch (e) { console.error('name lookup failed', e.message); }
+  }
+  live = { id, pd, info, players, lastRetry: Date.now() };
+  matchId = id;                                      // only set once the match really loaded, so a failed attempt is retried on the next poll
+  pushLive();
+  players.forEach((p) => fillPlayer(live, p, pd, h)); // rank + stats fill in the background; polling keeps running
+}
+
+async function poll() {
+  if (busy) return;
+  busy = true;
+  try {
+    let auth;
+    try { auth = await getAuth(); }
+    catch { region = null; matchId = null; live = null; return push({ status: 'waiting', msg: 'Open VALORANT to start.' }); }
+    const reg = getRegion();
+    if (!reg) return push({ status: 'waiting', msg: 'Waiting for VALORANT to finish launching.' });
+    const h = await riotHeaders(auth);
+    const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
+    // Only the core-game (live match) endpoint is used. Pre-game is intentionally never called.
+    const pr = await request(`${glz}/core-game/v1/players/${auth.puuid}`, { headers: h });
+    if (pr.status !== 200 || !pr.json?.MatchID) {
+      matchId = null; live = null;
+      return push({ status: 'idle', msg: 'No live match. Players appear once the game starts.' });
+    }
+    if (pr.json.MatchID === matchId) {
+      // same match: retry players whose rank / stats lookup failed (rate limit), at most every 20s
+      const bad = live ? live.players.filter((p) => p.failed && !p.loading) : [];
+      if (bad.length && Date.now() - live.lastRetry > 20000) { live.lastRetry = Date.now(); bad.forEach((p) => fillPlayer(live, p, live.pd, h)); }
+      return;
+    }
+    await buildMatch(reg, auth, h, pr.json.MatchID);
+    if (settings.autoShow && win && !win.isDestroyed() && !win.isVisible()) win.showInactive();
+  } catch (e) {
+    push({ status: 'error', msg: e.message });
+  } finally { busy = false; }
+}
+
+/* ---------- send the live match to your website (api/live.js) ---------- */
+// Posts the current state to <Website URL>/api/live (throttled, plus a heartbeat every 30s) so live.html on your site can show the lobby.
+// Only fields the site needs are sent. Hidden players stay hidden: no name, same as in this app.
+let sendTimer = null, siteStatus = { ok: null, msg: '' };
+function livePayload() {
+  const s = current || {}, reg = getRegion();
+  return {
+    status: s.status || 'waiting', region: reg ? reg.region : '', info: s.info || null,
+    players: (s.players || []).map((p) => ({
+      puuid: p.puuid, ally: !!p.ally, self: !!p.self, hidden: !!p.hidden, failed: !!p.failed,
+      agent: { name: p.agent?.name || '', icon: p.agent?.icon || null },
+      name: p.hidden ? null : p.name,
+      rank: p.rank ? { tier: p.rank.tier, name: p.rank.name } : null,
+      peak: p.peak ? { tier: p.peak.tier, name: p.peak.name, act: p.peak.act } : null,
+      rr: p.rr, last: p.last, act: p.act,
+      stats: p.stats ? { kd: p.stats.kd, hs: p.stats.hs, acs: p.stats.acs, adr: p.stats.adr, form: p.stats.form, n: p.stats.n, scope: p.stats.scope } : null,
+    })),
+  };
+}
+function setSiteStatus(ok, msg) {
+  siteStatus = { ok, msg };
+  if (win && !win.isDestroyed()) win.webContents.send('site', siteStatus);
+}
+function queueSend() {
+  if (sendTimer || !settings.sendLive || !settings.siteUrl) return;
+  sendTimer = setTimeout(async () => {
+    sendTimer = null;
+    try {
+      const u = new URL('/api/live', settings.siteUrl);
+      if (!/^https?:$/.test(u.protocol)) return setSiteStatus(false, 'Website URL must start with http(s)://');
+      const r = await fetch(u.toString(), {
+        method: 'POST', signal: AbortSignal.timeout(8000),
+        headers: { 'Content-Type': 'application/json', ...(settings.accessCode ? { 'x-access': settings.accessCode } : {}) },
+        body: JSON.stringify(livePayload()),
+      });
+      if (r.ok) setSiteStatus(true, 'Sending to your website');
+      else if (r.status === 401) setSiteStatus(false, 'Website says the access code is wrong');
+      else if (r.status === 404) setSiteStatus(false, 'api/live.js is not deployed on that site yet');
+      else setSiteStatus(false, 'Website answered ' + r.status);
+    } catch (e) { setSiteStatus(false, 'Could not reach the website'); }
+  }, 1200);
+}
+
+/* ---------- auto update (installer build only) ---------- */
+// Needs the GitHub repo in package.json -> build.publish. Checks at start and every 4 hours, downloads in the background and installs when you quit.
+function checkUpdates() {
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;   // the portable exe cannot update itself
+  try {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.on('error', (e) => console.error('update check failed', e.message));
+    const check = () => autoUpdater.checkForUpdates().catch(() => {});
+    check(); setInterval(check, 4 * 3600 * 1000);
+  } catch (e) { console.error('updater unavailable', e.message); }
+}
+
+/* ---------- settings ---------- */
+const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: '', sendLive: true, accessCode: '', statsDepth: 'act', bounds: null };
+let settings = { ...DEFAULTS }, tray = null, quitting = false;
+const ICON = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+function loadSettings() { try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {} }
+function saveSettings() { try { fs.writeFileSync(settingsFile(), JSON.stringify(settings)); } catch {} }
+function applySettings() {
+  if (win && !win.isDestroyed()) {
+    win.setAlwaysOnTop(!!settings.alwaysOnTop, 'floating');
+    win.setOpacity(Math.min(1, Math.max(0.4, +settings.opacity || 1)));
+  }
+  try { app.setLoginItemSettings({ openAtLogin: !!settings.startup }); } catch {}
+  buildTrayMenu();
+}
+function patchSettings(patch) {
+  patch = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => k in DEFAULTS));
+  if ('siteUrl' in patch) patch.siteUrl = String(patch.siteUrl || '').trim().slice(0, 200);
+  if ('accessCode' in patch) patch.accessCode = String(patch.accessCode || '').slice(0, 100);
+  if ('statsDepth' in patch && !(patch.statsDepth in DEPTHS)) delete patch.statsDepth;
+  const depthChanged = 'statsDepth' in patch && patch.statsDepth !== settings.statsDepth;
+  const regionChanged = 'region' in patch && patch.region !== settings.region;
+  settings = { ...settings, ...patch };
+  if (regionChanged) { region = null; matchId = null; }
+  if (depthChanged) { matchId = null; live = null; statsCache.clear(); }   // rebuild the lobby with the new depth
+  saveSettings(); applySettings();
+  if (win && !win.isDestroyed()) win.webContents.send('settings', settings);
+  if (regionChanged || depthChanged) poll();
+  if ('siteUrl' in patch || 'accessCode' in patch || 'sendLive' in patch) { siteStatus = { ok: null, msg: '' }; queueSend(); }
+}
+
+/* ---------- tray + window ---------- */
+function showWin() { if (!win) return; win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
+function buildTrayMenu() {
+  if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Show tracker', click: showWin },
+    { label: 'Always on top', type: 'checkbox', checked: !!settings.alwaysOnTop, click: (m) => patchSettings({ alwaysOnTop: m.checked }) },
+    { type: 'separator' },
+    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
+  ]));
+}
+function createTray() {
+  tray = new Tray(ICON.resize({ width: 16, height: 16 }));
+  tray.setToolTip('Crashed Live');
+  tray.on('click', () => (win && win.isVisible() && !win.isMinimized() ? win.hide() : showWin()));
+  buildTrayMenu();
+}
+function createWindow() {
+  const b = settings.bounds || {};
+  win = new BrowserWindow({
+    width: b.width || 430, height: b.height || 860, x: b.x, y: b.y, minWidth: 380, minHeight: 440,
+    frame: false, show: false, backgroundColor: '#070707', title: 'Crashed Live', icon: ICON,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  win.setMenu(null);
+  win.once('ready-to-show', () => { win.show(); applySettings(); });
+  win.loadFile('index.html');
+  let t; const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isMinimized()) { settings.bounds = win.getBounds(); saveSettings(); } }, 500); };
+  win.on('resize', keep); win.on('move', keep);
+  win.on('close', (e) => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } });
+}
+
+/* ---------- app ---------- */
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+else {
+  app.on('second-instance', showWin);
+  app.whenReady().then(async () => {
+    loadSettings(); loadRecs();
+    setInterval(saveRecs, 30000);
+    createWindow(); createTray();
+    ipcMain.handle('get-state', () => current);
+    ipcMain.handle('site:get', () => siteStatus);
+    ipcMain.handle('settings:get', () => settings);
+    ipcMain.handle('settings:set', (_e, patch) => patchSettings(patch || {}));
+    ipcMain.on('win:minimize', () => win && win.minimize());
+    ipcMain.on('win:close', () => win && win.close());
+    ipcMain.on('win:quit', () => { quitting = true; app.quit(); });
+    ipcMain.on('refresh', () => { matchId = null; live = null; poll(); });
+    // open a player's profile on your own tracker site (Settings -> Website URL). only http(s) links are ever opened
+    ipcMain.on('open-profile', (_e, p) => {
+      try {
+        const u = new URL(settings.siteUrl);
+        const reg = getRegion();
+        if (!/^https?:$/.test(u.protocol) || !p || typeof p.name !== 'string' || !p.name.includes('#') || p.name.length > 40) return;
+        u.search = ''; u.hash = '';
+        u.searchParams.set('u', p.name);
+        if (reg) u.searchParams.set('r', reg.region);
+        if (/^[0-9a-f-]{36}$/i.test(String(p.puuid || ''))) u.searchParams.set('p', p.puuid);
+        shell.openExternal(u.toString());
+      } catch {}
+    });
+    await loadAssets();
+    poll(); setInterval(poll, POLL_MS);
+    setInterval(queueSend, 30000);      // heartbeat so the website knows the app is still running
+    checkUpdates();
+  });
+  app.on('before-quit', () => { quitting = true; saveRecs(); });
+  app.on('window-all-closed', () => { if (quitting) app.quit(); });
+}
