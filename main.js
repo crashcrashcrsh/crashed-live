@@ -3,7 +3,7 @@
 // Rules baked in:
 //  - Pre-game (agent select) endpoints are never called, so enemies only appear once the match is live.
 //  - Players with "Incognito" (streamer mode) on are shown by agent only. Their names are never requested.
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
@@ -261,7 +261,7 @@ function deepen(lv, p, pd, h) {
   const since = depth === Infinity ? curAct.start : 0, max = Math.min(depth, ACT_CAP);
   const st = { ids: null, pos: 0, retry: [], pass: 0 };
   const apply = () => {
-    if (live !== lv) return;
+    if (!lv.alive()) return;
     const ids = st.ids.slice(0, st.pos).filter((x) => !(recs.get(x.id) || {}).gone);
     const s = computeStats(p.puuid, ids);
     if (s.n) {
@@ -270,10 +270,10 @@ function deepen(lv, p, pd, h) {
       s.capped = depth === Infinity && st.ids.length >= max;
       p.stats = s;
     }
-    pushLive();
+    lv.push();
   };
   const turn = async () => {
-    if (live !== lv) return false;
+    if (!lv.alive()) return false;
     try {
       if (!st.ids) { st.ids = await getHistory(pd, h, p.puuid, since, max); apply(); }
       let slice = st.ids.slice(st.pos, st.pos + CHUNK);
@@ -287,8 +287,8 @@ function deepen(lv, p, pd, h) {
     } catch (e) { console.error('deep stats failed', e.message); return false; }
   };
   const go = () => deepQ(turn).then((more) => {
-    if (more && live === lv) return go();
-    p.deepening = false; if (live === lv) { if (st.ids) apply(); else pushLive(); }
+    if (more && lv.alive()) return go();
+    p.deepening = false; if (lv.alive()) { if (st.ids) apply(); else lv.push(); }
   });
   go();
 }
@@ -304,15 +304,15 @@ async function fillPlayer(lv, p, pd, h) {
   p.loading = true; p.failed = false;
   try {
     const mmr = await getMMR(pd, h, p.puuid);
-    if (live !== lv) return;
+    if (!lv.alive()) return;
     p.rank = rankObj(mmr.tier); p.peak = { ...rankObj(mmr.peak), act: mmr.peakAct }; p.rr = mmr.rr; p.last = mmr.last;
     p.act = mmr.actGames ? { wins: mmr.actWins, games: mmr.actGames } : null;
-    pushLive();
+    lv.push();
     p.stats = await getStats(pd, h, p.puuid);
-    if (live === lv) { pushLive(); deepen(lv, p, pd, h); }
+    if (lv.alive()) { lv.push(); deepen(lv, p, pd, h); }
   } catch (e) { p.failed = true; console.error('player lookup failed', e.message); }
   p.loading = false;
-  if (live === lv) pushLive();
+  if (lv.alive()) lv.push();
 }
 
 async function buildMatch(reg, auth, h, id) {
@@ -343,10 +343,59 @@ async function buildMatch(reg, auth, h, id) {
       }
     } catch (e) { console.error('name lookup failed', e.message); }
   }
-  live = { id, pd, info, players, lastRetry: Date.now() };
+  const lv = { id, pd, info, players, lastRetry: Date.now(), push: pushLive };
+  lv.alive = () => live === lv;
+  live = lv;
   matchId = id;                                      // only set once the match really loaded, so a failed attempt is retried on the next poll
   pushLive();
   players.forEach((p) => fillPlayer(live, p, pd, h)); // rank + stats fill in the background; polling keeps running
+}
+
+/* ---------- home screen: your party ---------- */
+let party = null;                                    // { players, queue, state, size, push, alive }
+function pushHome() {
+  const s = { status: 'idle', msg: 'No live match. Players appear once the game starts.' };
+  if (party) s.party = { queue: party.queue, state: party.state, players: party.players.map((p) => ({ ...p })) };
+  if (JSON.stringify(s) !== JSON.stringify(current)) push(s);   // only redraw when something changed
+}
+async function updateHome(reg, auth, h) {
+  const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
+  const pd = `https://pd.${reg.shard}.a.pvp.net`;
+  let data = null;
+  try {
+    const me = await request(`${glz}/parties/v1/players/${auth.puuid}`, { headers: h });
+    if (me.status === 200 && me.json?.CurrentPartyID) {
+      const r = await request(`${glz}/parties/v1/parties/${me.json.CurrentPartyID}`, { headers: h });
+      if (r.status === 200 && Array.isArray(r.json?.Members)) data = r.json;
+    }
+    if (!data) { if (me.status === 404) party = null; return pushHome(); }   // temporary errors keep the last party on screen
+  } catch (e) { console.error('party lookup failed', e.message); return pushHome(); }
+
+  if (!party) { const lv = { players: [], push: pushHome }; lv.alive = () => party === lv; party = lv; }
+  const lv = party;
+  lv.queue = queueName(data.MatchmakingData?.QueueID);
+  lv.state = data.State === 'MATCHMAKING' ? 'In queue' : 'In lobby';
+  // members who were already there keep their loaded rank and stats
+  lv.players = data.Members.map((m) => {
+    const p = lv.players.find((x) => x.puuid === m.Subject) || { puuid: m.Subject, ally: true, self: m.Subject === auth.puuid, hidden: false, name: null, rank: null, peak: null, stats: null, rr: null, act: null, loading: false, failed: false };
+    const id = m.PlayerIdentity || {};
+    const sub = [m.IsOwner ? 'Leader' : '', id.AccountLevel && !id.HideAccountLevel ? `Level ${id.AccountLevel}` : ''].filter(Boolean).join(' · ');
+    p.agent = { name: sub || 'In party', icon: /^[0-9a-f-]{36}$/i.test(id.PlayerCardID || '') ? `https://media.valorant-api.com/playercards/${id.PlayerCardID}/smallart.png` : null };
+    return p;
+  });
+  // names of your own party (the game shows these to you too)
+  const unnamed = lv.players.filter((p) => !p.name).map((p) => p.puuid);
+  if (unnamed.length) {
+    try {
+      const r = await request(`${pd}/name-service/v2/players`, { method: 'PUT', headers: h, body: unnamed });
+      for (const n of Array.isArray(r.json) ? r.json : []) {
+        const p = lv.players.find((x) => x.puuid === n.Subject);
+        if (p) p.name = `${n.GameName}#${n.TagLine}`;
+      }
+    } catch (e) { console.error('name lookup failed', e.message); }
+  }
+  pushHome();
+  lv.players.filter((p) => !p.loading && (!p.rank || p.failed)).forEach((p) => fillPlayer(lv, p, pd, h));
 }
 
 async function poll() {
@@ -355,7 +404,7 @@ async function poll() {
   try {
     let auth;
     try { auth = await getAuth(); }
-    catch { region = null; matchId = null; live = null; return push({ status: 'waiting', msg: 'Open VALORANT to start.' }); }
+    catch { region = null; matchId = null; live = null; party = null; return push({ status: 'waiting', msg: 'Open VALORANT to start.' }); }
     const reg = getRegion();
     if (!reg) return push({ status: 'waiting', msg: 'Waiting for VALORANT to finish launching.' });
     const h = await riotHeaders(auth);
@@ -364,7 +413,7 @@ async function poll() {
     const pr = await request(`${glz}/core-game/v1/players/${auth.puuid}`, { headers: h });
     if (pr.status !== 200 || !pr.json?.MatchID) {
       matchId = null; live = null;
-      return push({ status: 'idle', msg: 'No live match. Players appear once the game starts.' });
+      return await updateHome(reg, auth, h);
     }
     if (pr.json.MatchID === matchId) {
       // same match: retry players whose rank / stats lookup failed (rate limit), at most every 20s
@@ -372,6 +421,7 @@ async function poll() {
       if (bad.length && Date.now() - live.lastRetry > 20000) { live.lastRetry = Date.now(); bad.forEach((p) => fillPlayer(live, p, live.pd, h)); }
       return;
     }
+    party = null;
     await buildMatch(reg, auth, h, pr.json.MatchID);
     if (settings.autoShow && win && !win.isDestroyed() && !win.isVisible()) win.showInactive();
   } catch (e) {
@@ -458,8 +508,8 @@ function patchSettings(patch) {
   const depthChanged = 'statsDepth' in patch && patch.statsDepth !== settings.statsDepth;
   const regionChanged = 'region' in patch && patch.region !== settings.region;
   settings = { ...settings, ...patch };
-  if (regionChanged) { region = null; matchId = null; }
-  if (depthChanged) { matchId = null; live = null; statsCache.clear(); }   // rebuild the lobby with the new depth
+  if (regionChanged) { region = null; matchId = null; party = null; }
+  if (depthChanged) { matchId = null; live = null; party = null; statsCache.clear(); }   // rebuild the lobby with the new depth
   saveSettings(); applySettings();
   if (win && !win.isDestroyed()) win.webContents.send('settings', settings);
   if (regionChanged || depthChanged) poll();
@@ -500,8 +550,12 @@ function createTray() {
 }
 function createWindow() {
   const b = settings.bounds || {};
+  // open large (or bigger, if you made it bigger last time), but never larger than the screen
+  const area = (b.width ? screen.getDisplayMatching(b) : screen.getPrimaryDisplay()).workArea;
+  const width = Math.min(area.width, Math.max(b.width || 0, 1200)), height = Math.min(area.height, Math.max(b.height || 0, 900));
+  const clamp = (v, lo, hi) => (v == null ? undefined : Math.min(Math.max(v, lo), hi));
   win = new BrowserWindow({
-    width: b.width || 430, height: b.height || 860, x: b.x, y: b.y, minWidth: 380, minHeight: 440,
+    width, height, x: clamp(b.x, area.x, area.x + area.width - width), y: clamp(b.y, area.y, area.y + area.height - height), minWidth: 380, minHeight: 440,
     frame: false, show: false, backgroundColor: '#070707', title: 'Crashed Live', icon: ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, webviewTag: true },
   });
@@ -538,7 +592,7 @@ else {
     ipcMain.on('win:minimize', () => win && win.minimize());
     ipcMain.on('win:close', () => win && win.close());
     ipcMain.on('win:quit', () => { quitting = true; app.quit(); });
-    ipcMain.on('refresh', () => { matchId = null; live = null; poll(); });
+    ipcMain.on('refresh', () => { matchId = null; live = null; party = null; statsCache.clear(); mmrCache.clear(); poll(); });
     // open a player's profile on your own tracker site (Settings -> Website URL). only http(s) links are ever opened
     ipcMain.on('open-profile', (_e, p) => { const u = profileUrl(p); if (u) shell.openExternal(u); });   // ctrl+click: open in the browser instead
     ipcMain.handle('profile-url', (_e, p) => profileUrl(p));
