@@ -473,15 +473,28 @@ function queueSend() {
 }
 
 /* ---------- auto update (installer build only) ---------- */
-// Needs the GitHub repo in package.json -> build.publish. Checks at start and every 4 hours, downloads in the background and installs when you quit.
+// Needs the GitHub repo in package.json -> build.publish. Checks at start and every 15 minutes, downloads in the background, then shows an Update button.
+let updater = null, update = { state: '', version: '', pct: 0 };   // state: '' | 'downloading' | 'ready'
+function setUpdate(patch) {
+  update = { ...update, ...patch };
+  if (win && !win.isDestroyed()) win.webContents.send('update', update);
+}
+function installUpdate() {
+  if (!updater || update.state !== 'ready') return;
+  quitting = true; saveRecs();                      // so "close to tray" does not block the restart
+  updater.quitAndInstall(true, true);               // install quietly, then reopen the app
+}
 function checkUpdates() {
   if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;   // the portable exe cannot update itself
   try {
-    const { autoUpdater } = require('electron-updater');
-    autoUpdater.autoDownload = true; autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('error', (e) => console.error('update check failed', e.message));
-    const check = () => autoUpdater.checkForUpdates().catch(() => {});
-    check(); setInterval(check, 4 * 3600 * 1000);
+    updater = require('electron-updater').autoUpdater;
+    updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
+    updater.on('update-available', (i) => setUpdate({ state: 'downloading', version: i.version, pct: 0 }));
+    updater.on('download-progress', (p) => setUpdate({ state: 'downloading', pct: Math.round(p.percent) }));
+    updater.on('update-downloaded', (i) => setUpdate({ state: 'ready', version: i.version }));
+    updater.on('error', (e) => { console.error('update check failed', e.message); if (update.state === 'downloading') setUpdate({ state: '' }); });
+    const check = () => updater.checkForUpdates().catch(() => {});
+    check(); setInterval(check, 15 * 60 * 1000);
   } catch (e) { console.error('updater unavailable', e.message); }
 }
 
@@ -586,6 +599,8 @@ else {
     setInterval(saveRecs, 30000);
     createWindow(); createTray();
     ipcMain.handle('get-state', () => current);
+    ipcMain.handle('update:get', () => update);
+    ipcMain.on('update:install', installUpdate);
     ipcMain.handle('site:get', () => siteStatus);
     ipcMain.handle('settings:get', () => settings);
     ipcMain.handle('settings:set', (_e, patch) => patchSettings(patch || {}));
