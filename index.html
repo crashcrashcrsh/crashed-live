@@ -22,46 +22,46 @@
   main { padding: 12px; display: flex; flex-direction: column; gap: 14px; }
   .notice { margin: 36vh 24px 0; text-align: center; color: var(--text-secondary); font-size: 14px; font-weight: 500; line-height: 1.5; }
   .notice b { display: block; color: var(--text-primary); font-size: 18px; font-weight: 800; margin-bottom: 6px; }
-  .team h2 { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: .03em; margin: 0 2px 7px; }
-  .team.enemy h2 { color: var(--loss); } .team.ally h2 { color: var(--win); }
-  .team h2 small { color: var(--text-muted); font-weight: 500; font-size: 11.5px; }
+  .team { --c: var(--accent); }
+  .team.ally { --c: var(--win); } .team.enemy { --c: var(--loss); }
   .t-g { color: var(--win); } .t-r { color: var(--loss); } .t-y { color: var(--draw); }
-
-  .row { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 7px; padding: 0.6rem 0.75rem 0.7rem 0.85rem;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 11%, transparent), transparent 60%), var(--surface); box-shadow: inset 0 1px 0 rgba(255,255,255,0.05); }
-  .row::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--tc, #555); }
-  .row.self { border-color: rgba(184,138,201,.55); background: linear-gradient(90deg, rgba(184,138,201,.2), rgba(184,138,201,.04)), var(--surface); }
-  .top { display: flex; align-items: center; gap: 10px; }
-  .agent { width: 38px; height: 38px; border-radius: 9px; background: var(--surface-hover); box-shadow: 0 0 0 1px var(--border); flex: none; }
-  .who { flex: 1; min-width: 0; }
-  .name { font-size: 13.5px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 128px 122px repeat(5, 48px) 52px; gap: 8px; align-items: center; padding: 0 12px; }
+  .head { margin-bottom: 5px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); text-align: center; }
+  .head h2 { text-align: left; font-size: 12px; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head h2 small { margin-left: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-muted); }
+  .head span:nth-child(2), .head span:nth-child(3) { text-align: left; }
+  .row { position: relative; min-height: 50px; padding-top: 5px; padding-bottom: 5px; margin-bottom: 4px; border: 1px solid var(--border); border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 13%, transparent), transparent 40%), rgba(255,255,255,0.028); }
+  .row:hover { border-color: var(--border-hover); }
+  .row::before { content: ''; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--c); }
+  .row.self { border-color: rgba(184,138,201,.6); background: rgba(184,138,201,.13); }
+  .player { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .agent { width: 36px; height: 36px; border-radius: 8px; background: var(--surface-hover); flex: none; }
+  .who { min-width: 0; }
+  .name { font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .name i { font-style: normal; font-weight: 500; color: var(--text-muted); }
-  .sub { font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 1px; display: flex; gap: 6px; align-items: center; }
-  .tag { font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); background: var(--surface-hover); border-radius: 5px; padding: .06rem .38rem; }
+  .sub { display: flex; gap: 6px; align-items: center; font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; overflow: hidden; }
+  .games { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+  .tag { font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; background: var(--surface-hover); border-radius: 4px; padding: 0 .35rem; }
   .tag.me { color: #120a16; background: var(--accent); }
-  .rank { display: flex; align-items: center; gap: 8px; text-align: right; }
-  .rank img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--tc, transparent) 55%, transparent)); }
-  .r1 { font-size: 13px; font-weight: 800; color: var(--tc); line-height: 1.15; }
-  .r2 { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
+  .rank, .peak { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
+  .rank img { width: 30px; height: 30px; object-fit: contain; }
+  .peak img { width: 20px; height: 20px; object-fit: contain; }
+  .r1 { font-size: 12.5px; font-weight: 800; color: var(--tc); line-height: 1.2; }
+  .r2 { font-size: 11px; font-weight: 600; color: var(--text-secondary); line-height: 1.3; }
   .r2 .up { color: var(--win); } .r2 .down { color: var(--loss); }
-  .peak { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 11.5px; font-weight: 500; color: var(--text-muted); }
-  .peak img { width: 16px; height: 16px; object-fit: contain; }
-  .peak b { font-weight: 700; }
-  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 8px; }
-  .stat { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .2rem .3rem .5rem; }
-  .stat::before { content: ''; position: absolute; left: 0; top: 22%; bottom: 22%; width: 2px; border-radius: 2px; background: var(--accent); opacity: .55; }
-  .stat small { display: block; font-size: 10px; font-weight: 500; color: var(--text-muted); }
-  .stat b { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
-  .smeta { margin-top: 6px; font-size: 10.5px; font-weight: 500; color: var(--text-muted); display: flex; gap: 6px; align-items: center; }
-  .smeta b { font-weight: 700; color: var(--text-secondary); }
-  .smeta .ld { animation: sk 1.2s linear infinite; background: linear-gradient(90deg, var(--text-muted), var(--text-primary), var(--text-muted)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .perf { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.05); }
-  .perf i { display: block; height: 100%; background: currentColor; opacity: .85; }
-  .skel { height: 11px; width: 60%; border-radius: 6px; background: linear-gradient(90deg, var(--surface), var(--surface-hover), var(--surface)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
+  .peak .r1 { font-size: 11.5px; } .peak .r2 { color: var(--text-muted); font-size: 10.5px; }
+  .stat { text-align: center; }
+  .stat small { display: none; font-size: 10px; font-weight: 600; color: var(--text-muted); }
+  .stat b { font-size: 13.5px; font-weight: 800; white-space: nowrap; }
+  .form { display: flex; gap: 3px; justify-content: center; }
+  .form i { width: 7px; height: 16px; border-radius: 2px; background: #4a4a4a; }
+  .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
+  .skel { height: 11px; width: 60px; border-radius: 6px; background: linear-gradient(90deg, var(--surface), var(--surface-hover), var(--surface)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
   @keyframes sk { to { background-position: -200% 0; } }
   footer { text-align: center; font-size: 11px; color: var(--text-muted); padding: 0 0 12px; }
 
   html, body { height: 100%; overflow: hidden; }
+  [hidden] { display: none !important; }
   body { display: flex; flex-direction: column; user-select: none; }
   #bar { flex: none; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; background: rgba(10,10,10,0.92); border-bottom: 1px solid var(--border); -webkit-app-region: drag; }
   #bar button, #bar select { -webkit-app-region: no-drag; }
@@ -91,13 +91,12 @@
   input[type=range] { padding: 0; width: 120px; accent-color: var(--accent); }
   .link { width: 100%; margin-top: 12px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-primary); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 9px; padding: .5rem; cursor: pointer; }
   .link:hover { border-color: var(--border-hover); } .link.danger:hover { border-color: var(--loss); color: var(--loss); }
+  main { gap: 12px; }
+  main > * { flex: none; }
   .matchbar { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: .65rem .85rem; background: var(--surface); }
   .matchbar::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) center / cover no-repeat; opacity: .4; -webkit-mask-image: linear-gradient(270deg, #000, transparent 80%); mask-image: linear-gradient(270deg, #000, transparent 80%); }
   .matchbar b { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
   .matchbar small { font-size: 11.5px; font-weight: 600; color: var(--text-secondary); }
-  .form { display: flex; gap: 3px; margin-left: auto; }
-  .form i { width: 14px; height: 5px; border-radius: 3px; background: #4a4a4a; }
-  .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
   .tabs { display: flex; gap: 2px; margin-left: 6px; }
   .tab { font: inherit; font-size: 12px; font-weight: 700; color: var(--text-secondary); background: none; border: 0; border-radius: 7px; padding: .3rem .7rem; cursor: pointer; transition: background .15s, color .15s; }
   .tab:hover { color: var(--text-primary); } .tab.on { color: var(--text-primary); background: var(--surface-hover); }
@@ -107,6 +106,18 @@
   #trkbar .ib { font-size: 15px; font-weight: 700; } #trkbar .sp { flex: 1; }
   #trkbody { flex: 1; min-height: 0; display: flex; }
   #trkbody webview { flex: 1; border: 0; background: var(--bg); }
+  /* narrow window: each player becomes a small card */
+  @media (max-width: 820px) {
+    .head.cols { display: block; padding: 0 2px; }
+    .head span { display: none; }
+    .row.cols { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; }
+    .player { grid-column: 1 / -1; }
+    .rank { grid-column: 1 / 3; }
+    .peak { grid-column: 3 / -1; }
+    .stat small { display: block; }
+    .form { grid-column: 1 / -1; justify-content: flex-start; }
+    .form i { width: 14px; height: 5px; }
+  }
   @media (max-width: 520px) { .brand span, #stxt { display: none; } }
   .nm-link { cursor: pointer; } .nm-link:hover { text-decoration: underline; }
   .opt.col { flex-direction: column; align-items: stretch; }
@@ -168,11 +179,10 @@ const fmt = (n, d = 0, suf = '') => n == null || !isFinite(n) ? '-' : n.toLocale
 function stat(label, value, cls) { const s = el('div', 'stat'); s.append(el('small', '', label), el('b', cls || '', value)); return s; }
 
 function row(p) {
-  const col = p.rank && p.rank.tier >= 3 ? rankColor(p.rank.name) : '#555';
-  const r = el('div', 'row' + (p.self ? ' self' : '')); r.style.setProperty('--tc', col);
-  const top = el('div', 'top');
-  const ag = el('img', 'agent'); if (p.agent.icon) ag.src = p.agent.icon; ag.alt = p.agent.name;
-  const who = el('div', 'who');
+  const tier = p.rank ? p.rank.tier : 0, col = tier >= 3 ? rankColor(p.rank.name) : '#6a6a6a';
+  const r = el('div', 'row cols' + (p.self ? ' self' : '')); r.style.setProperty('--tc', col);
+  const player = el('div', 'player'), who = el('div', 'who');
+  const ag = el('img', 'agent'); if (p.agent.icon) ag.src = p.agent.icon; ag.alt = '';
   const showName = p.name && (!p.hidden || p.self);
   const name = el('div', 'name');
   if (showName) {
@@ -180,62 +190,51 @@ function row(p) {
     if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open in the Tracker tab (ctrl+click: browser)'; name.addEventListener('click', (ev) => (ev.ctrlKey || ev.metaKey ? window.api.openProfile({ name: p.name, puuid: p.puuid }) : openInTracker({ name: p.name, puuid: p.puuid }))); }
   }
   else name.textContent = p.self ? 'You' : p.agent.name;
-  const sub = el('div', 'sub');
+  const sub = el('div', 'sub'), s = p.stats;
   if (p.self) sub.append(el('span', 'tag me', 'you'));
   else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
   sub.append(el('span', '', showName || p.self ? p.agent.name : 'streamer mode'));
-  who.append(name, sub);
+  if (s && s.n) {
+    // how many games the stats cover
+    const of = s.of && s.n < s.of ? fmt(s.n) + '/' + fmt(s.of) : fmt(s.n);
+    const g = el('span', 'games', '· ' + (s.scope === 'act' ? 'act ' : 'last ') + of + (s.n === 1 && !(s.of > 1) ? ' game' : ' games') + (p.deepening ? '…' : ''));
+    g.title = (p.deepening ? 'Still loading more games. ' : '') + (s.capped ? 'Most recent games only.' : '');
+    sub.append(g);
+  }
+  who.append(name, sub); player.append(ag, who);
 
   const rank = el('div', 'rank'), txt = el('div');
   if (p.rank) {
-    if (p.rank.icon) { const ri = el('img'); ri.src = p.rank.icon; ri.alt = p.rank.name; rank.append(ri); }
+    if (p.rank.icon) { const ri = el('img'); ri.src = p.rank.icon; ri.alt = ''; rank.append(ri); }
     txt.append(el('div', 'r1', p.rank.name));
-    const r2 = el('div', 'r2', p.rank.tier >= 3 && p.rr != null ? fmt(p.rr) + ' rr' : 'unranked');
-    if (p.last) { const c = el('span', p.last > 0 ? 'up' : 'down', ' ' + (p.last > 0 ? '+' : '') + p.last); r2.append(c); }
-    txt.append(r2);
-  } else if (p.failed) txt.append(el('div', 'r2', 'unavailable, retrying'));
+    if (tier >= 3 && p.rr != null) {
+      const r2 = el('div', 'r2', fmt(p.rr) + ' rr');
+      if (p.last) r2.append(el('span', p.last > 0 ? 'up' : 'down', ' ' + (p.last > 0 ? '+' : '') + p.last));
+      txt.append(r2);
+    }
+  } else if (p.failed) txt.append(el('div', 'r2', 'retrying…'));
   else txt.append(el('div', 'skel'));
   rank.append(txt);
-  top.append(ag, who, rank);
-  r.append(top);
 
-  const hasPeak = p.peak && p.peak.tier >= 3, form = p.stats && p.stats.form && p.stats.form.length ? p.stats.form : null;
-  if (hasPeak || form) {
-    const pk = el('div', 'peak');
-    if (hasPeak) {
-      if (p.peak.icon) { const pi = el('img'); pi.src = p.peak.icon; pi.alt = ''; pk.append(pi); }
-      const b = el('b', '', p.peak.name); b.style.color = rankColor(p.peak.name);
-      pk.append(el('span', '', 'Peak'), b);
-      if (p.peak.act) pk.append(el('span', '', p.peak.act));
-    }
-    if (form) {
-      const f = el('div', 'form'); f.title = 'Last ' + form.length + ' ranked games (oldest to newest)';
-      form.slice().reverse().forEach((w) => f.append(el('i', w ? 'w' : 'l')));
-      pk.append(f);
-    }
-    r.append(pk);
+  const peak = el('div', 'peak');
+  if (p.peak && p.peak.tier >= 3) {
+    if (p.peak.icon) { const pi = el('img'); pi.src = p.peak.icon; pi.alt = ''; peak.append(pi); }
+    const box = el('div'), b = el('div', 'r1', p.peak.name); b.style.color = rankColor(p.peak.name);
+    box.append(b, el('div', 'r2', p.peak.act ? 'peak · ' + p.peak.act : 'peak'));
+    peak.append(box);
   }
 
-  const s = p.stats, ph = p.loading ? '...' : '-';
-  const wr = p.act ? p.act.wins / p.act.games * 100 : null;
-  const st = el('div', 'stats');
-  st.append(
+  const ph = p.loading ? '...' : '-', wr = p.act && p.act.games ? p.act.wins / p.act.games * 100 : null;
+  r.append(player, rank, peak,
     stat('K/D', s?.kd != null ? fmt(s.kd, 2) : ph, tone(s?.kd, 1.1, 0.9)),
     stat('HS%', s?.hs != null ? fmt(s.hs * 100, 0, '%') : ph, tone(s?.hs != null ? s.hs * 100 : null, 25, 15)),
     stat('ACS', s?.acs != null ? fmt(s.acs) : ph, tone(s?.acs, 230, 170)),
     stat('ADR', s?.adr != null ? fmt(s.adr) : ph, tone(s?.adr, 150, 110)),
-    stat('Act win', wr != null ? fmt(wr, 0, '%') : '-', tone(wr, 55, 45)),
-  );
-  r.append(st);
-  if (s && s.n) {
-    const m = el('div', 'smeta');
-    const label = s.scope === 'act' ? 'This act' : 'Last';
-    const of = s.of && s.n < s.of ? fmt(s.n) + ' / ' + fmt(s.of) : fmt(s.n);
-    m.append(el('b', '', label), el('span', '', of + (s.n === 1 ? ' game' : ' games') + (s.capped ? ' (most recent)' : '')));
-    if (p.deepening) m.append(el('span', 'ld', 'loading more…'));
-    st.after(m);
-  }
-  if (s?.acs != null) { const pf = el('div', 'perf ' + tone(s.acs, 230, 170)); const i = el('i'); i.style.width = Math.min(100, Math.round(s.acs / 4)) + '%'; pf.append(i); r.append(pf); }
+    stat('Win', wr != null ? fmt(wr, 0, '%') : '-', tone(wr, 55, 45)));
+
+  const f = el('div', 'form'), form = (s && s.form) || [];
+  if (form.length) { f.title = 'Last ' + form.length + ' ranked games (oldest to newest)'; form.slice().reverse().forEach((w) => f.append(el('i', w ? 'w' : 'l'))); }
+  r.append(f);
   return r;
 }
 
@@ -243,8 +242,10 @@ function team(title, cls, list) {
   const t = el('section', 'team ' + cls);
   const ranked = list.filter((p) => p.rank && p.rank.tier >= 3);
   const avg = ranked.length ? Math.round(ranked.reduce((a, p) => a + p.rank.tier, 0) / ranked.length) : 0;
-  const h = el('h2'); h.append(el('span', '', title), el('small', '', list.length + ' players' + (avg ? ' · avg ' + tierName(avg) : '')));
-  t.append(h); list.forEach((p) => t.append(row(p)));
+  const head = el('div', 'head cols'), h = el('h2', '', title);
+  h.append(el('small', '', list.length + (list.length === 1 ? ' player' : ' players') + (avg ? ' · avg ' + tierName(avg) : '')));
+  head.append(h, ...['Rank', 'Peak', 'K/D', 'HS%', 'ACS', 'ADR', 'Win', 'Last 5'].map((x) => el('span', '', x)));
+  t.append(head); list.forEach((p) => t.append(row(p)));
   return t;
 }
 
@@ -330,6 +331,12 @@ function setStatus(s) {
 function render(s) {
   LAST = s; setStatus(s);
   app.replaceChildren();
+  if (s.status === 'idle' && s.party) {
+    const head = el('div', 'matchbar'), l = el('div');
+    l.append(el('b', '', 'Your party'), el('br'), el('small', '', s.party.queue + ' · ' + s.party.state));
+    head.append(l, el('small', '', s.party.players.length + ' / 5'));
+    app.append(head, team('Party', 'all', s.party.players)); return;
+  }
   if (s.status !== 'match') {
     const n = el('p', 'notice');
     n.append(el('b', '', s.status === 'error' ? 'Something went wrong' : s.status === 'idle' ? 'Waiting for a match' : 'Waiting for VALORANT'), s.msg || '');
@@ -342,8 +349,11 @@ function render(s) {
     mb.append(l); app.append(mb);
   }
   const enemy = s.players.filter((p) => !p.ally), ally = s.players.filter((p) => p.ally);
-  app.append(team('Enemy team', 'enemy', enemy));
-  if (!SET.hideAlly) app.append(team('Your team', 'ally', ally));
+  if (!enemy.length) app.append(team('Players', 'all', ally));   // deathmatch: everyone in one list
+  else {
+    app.append(team('Enemy team', 'enemy', enemy));
+    if (!SET.hideAlly) app.append(team('Your team', 'ally', ally));
+  }
 }
 window.api.getSettings().then(applySet);
 window.api.onSettings(applySet);
