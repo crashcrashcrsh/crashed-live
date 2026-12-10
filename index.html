@@ -81,18 +81,42 @@
   .ib svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   main { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; user-select: text; }
   footer { flex: none; padding: 6px 0 8px; }
-  #panel { position: fixed; top: 40px; right: 0; bottom: 0; width: min(320px, 100%); z-index: 20; transform: translateX(102%); transition: transform .22s ease; background: #101010; border-left: 1px solid var(--border-hover); padding: 14px; overflow-y: auto; box-shadow: -18px 0 40px rgba(0,0,0,.5); }
-  #panel.open { transform: none; }
-  #panel h3 { font-size: 15px; font-weight: 800; margin-bottom: 12px; }
-  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; }
-  .opt small { display: block; font-size: 11px; font-weight: 500; color: var(--text-muted); margin-top: 2px; max-width: 190px; }
+  :root { color-scheme: dark; }
+  #scrim { position: fixed; inset: 40px 0 0 0; z-index: 19; background: rgba(0,0,0,.45); opacity: 0; pointer-events: none; transition: opacity .22s ease; }
+  #scrim.open { opacity: 1; pointer-events: auto; }
+  #panel { position: fixed; top: 40px; right: 0; bottom: 0; width: min(340px, 100%); z-index: 20; display: flex; flex-direction: column; transform: translateX(102%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; background: #0e0e0e; border-left: 1px solid var(--border-hover); box-shadow: -18px 0 40px rgba(0,0,0,.5); }
+  #panel.open { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
+  .ph { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--border); }
+  .ph h3 { font-size: 15px; font-weight: 800; }
+  .pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px 16px; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+  .grp { margin-top: 18px; }
+  .grp > h4 { margin: 0 4px 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+  .card { border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.03); }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+  .card > .opt:first-child { border-top: 0; }
+  .opt small { display: block; font-size: 11px; font-weight: 500; line-height: 1.35; color: var(--text-muted); margin-top: 2px; max-width: 200px; }
   .sw { flex: none; width: 36px; height: 20px; border-radius: 999px; background: #444; border: 0; position: relative; cursor: pointer; transition: background .15s; }
   .sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .sw.on { background: var(--win); } .sw.on::after { transform: translateX(16px); }
-  select, input[type=range] { font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .3rem .5rem; outline: none; }
-  input[type=range] { padding: 0; width: 120px; accent-color: var(--accent); }
-  .link { width: 100%; margin-top: 12px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-primary); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 9px; padding: .5rem; cursor: pointer; }
+  /* dropdowns: solid background so the native list is readable (a see-through select makes Windows draw light text on white) */
+  select { appearance: none; -webkit-appearance: none; flex: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-primary); cursor: pointer; outline: none; border: 1px solid var(--border-hover); border-radius: 8px; padding: .38rem 1.75rem .38rem .65rem;
+    background: #1a1a1a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9a9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right .6rem center / 10px 6px; }
+  select:hover { border-color: rgba(255,255,255,.3); }
+  select option { background: #1a1a1a; color: var(--text-primary); }
+  input[type=range] { width: 110px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+  .rng { display: flex; align-items: center; gap: 8px; }
+  .val { width: 36px; text-align: right; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); }
+  .link { width: 100%; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text-primary); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 9px; padding: .5rem; cursor: pointer; }
   .link:hover { border-color: var(--border-hover); } .link.danger:hover { border-color: var(--loss); color: var(--loss); }
+  .pfoot { flex: none; padding: 12px 14px 14px; border-top: 1px solid var(--border); background: rgba(255,255,255,0.015); }
+  .pfoot .link { margin-top: 12px; }
+  .about { display: flex; align-items: center; gap: 10px; }
+  .about img { width: 30px; height: 30px; border-radius: 8px; flex: none; }
+  .about b { display: block; font-size: 12.5px; font-weight: 800; }
+  .about small { display: block; margin-top: 1px; font-size: 11px; font-weight: 500; line-height: 1.35; color: var(--text-muted); }
+  .about .ver { margin-left: auto; flex: none; }
+  .ver { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: var(--text-secondary); background: var(--surface-hover); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+  .ver:empty { display: none; }
   main { gap: 12px; }
   main > * { flex: none; }
   .matchbar { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: .65rem .85rem; background: var(--surface); }
@@ -120,7 +144,7 @@
     .form { grid-column: 1 / -1; justify-content: flex-start; }
     .form i { width: 14px; height: 5px; }
   }
-  @media (max-width: 520px) { .brand span, #stxt { display: none; } }
+  @media (max-width: 520px) { .brand span, .brand .ver, #stxt { display: none; } }
   .nm-link { cursor: pointer; } .nm-link:hover { text-decoration: underline; }
   .opt.col { flex-direction: column; align-items: stretch; }
   .opt.col small { max-width: none; }
@@ -132,7 +156,7 @@
 </head>
 <body>
 <header id="bar">
-  <div class="brand"><img src="icon.png" alt=""><span><b>crashed</b> live</span></div>
+  <div class="brand"><img src="icon.png" alt=""><span><b>crashed</b> live</span><em class="ver" id="ver" title="Installed version"></em></div>
   <div class="status"><i class="dot" id="dot"></i><span id="stxt">Starting</span></div>
   <div class="tabs" role="tablist"><button class="tab on" id="tLive" role="tab" aria-selected="true">Live</button><button class="tab" id="tTrk" role="tab" aria-selected="false">Tracker</button></div>
   <div class="btns">
@@ -144,23 +168,35 @@
     <button class="ib x" id="bClose" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
 </header>
+<div id="scrim"></div>
 <aside id="panel" aria-label="Settings">
-  <h3>Settings</h3>
-  <div class="opt"><span>Always on top<small>Keep the window above the game</small></span><button class="sw" data-k="alwaysOnTop" role="switch"></button></div>
-  <div class="opt"><span>Opacity</span><input type="range" id="op" min="40" max="100" step="5"></div>
-  <div class="opt"><span>Start with Windows</span><button class="sw" data-k="startup" role="switch"></button></div>
-  <div class="opt"><span>Close to tray<small>Closing hides the app. Quit from the tray icon</small></span><button class="sw" data-k="closeToTray" role="switch"></button></div>
-  <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
-  <div class="opt"><span>Show on match start<small>Pop the window up when a match begins</small></span><button class="sw" data-k="autoShow" role="switch"></button></div>
-  <div class="opt"><span>Send match to website<small>Lets live.html on your site show the lobby</small></span><button class="sw" data-k="sendLive" role="switch"></button></div>
-  <div class="opt col"><span>Website URL<small>Click a player name to open their profile on your tracker site</small></span><input type="text" id="site" placeholder="https://www.crashed.cc/track-123" spellcheck="false" autocomplete="off">
-    <small id="siteStat"></small>
-    <span style="margin-top:8px">Access code<small>Same as ACCESS_CODE on your site. Leave empty if you did not set one</small></span><input type="password" id="acc" autocomplete="off" spellcheck="false" aria-label="access code"></div>
-  <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
-    <select id="sd"><option value="quick">Last 5 games</option><option value="recent">Last 20 games</option><option value="act">Whole act</option></select></div>
-  <div class="opt"><span>Region<small>Auto reads it from VALORANT</small></span>
-    <select id="rg"><option value="auto">Auto</option><option value="na">NA</option><option value="eu">EU</option><option value="ap">AP</option><option value="kr">KR</option><option value="latam">LATAM</option><option value="br">BR</option></select></div>
-  <button class="link" id="bQuit">Quit app</button>
+  <div class="ph"><h3>Settings</h3><button class="ib" id="bPanelClose" title="Close settings" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pbody">
+    <section class="grp"><h4>Window</h4><div class="card">
+      <div class="opt"><span>Always on top<small>Keep the window above the game</small></span><button class="sw" data-k="alwaysOnTop" role="switch"></button></div>
+      <div class="opt"><span>Opacity</span><div class="rng"><input type="range" id="op" min="40" max="100" step="5" aria-label="Opacity"><span class="val" id="opv"></span></div></div>
+      <div class="opt"><span>Start with Windows</span><button class="sw" data-k="startup" role="switch"></button></div>
+      <div class="opt"><span>Close to tray<small>Closing hides the app. Quit from the tray icon</small></span><button class="sw" data-k="closeToTray" role="switch"></button></div>
+    </div></section>
+    <section class="grp"><h4>Match</h4><div class="card">
+      <div class="opt"><span>Show on match start<small>Pop the window up when a match begins</small></span><button class="sw" data-k="autoShow" role="switch"></button></div>
+      <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
+      <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
+        <select id="sd"><option value="quick">Last 5 games</option><option value="recent">Last 20 games</option><option value="act">Whole act</option></select></div>
+      <div class="opt"><span>Region<small>Auto reads it from VALORANT</small></span>
+        <select id="rg"><option value="auto">Auto</option><option value="na">NA</option><option value="eu">EU</option><option value="ap">AP</option><option value="kr">KR</option><option value="latam">LATAM</option><option value="br">BR</option></select></div>
+    </div></section>
+    <section class="grp"><h4>Website</h4><div class="card">
+      <div class="opt"><span>Send match to website<small>Lets live.html on your site show the lobby</small></span><button class="sw" data-k="sendLive" role="switch"></button></div>
+      <div class="opt col"><span>Website URL<small>Click a player name to open their profile on your tracker site</small></span><input type="text" id="site" placeholder="https://www.crashed.cc/track-123" spellcheck="false" autocomplete="off">
+        <small id="siteStat"></small>
+        <span style="margin-top:8px">Access code<small>Same as ACCESS_CODE on your site. Leave empty if you did not set one</small></span><input type="password" id="acc" autocomplete="off" spellcheck="false" aria-label="access code"></div>
+    </div></section>
+  </div>
+  <div class="pfoot">
+    <div class="about"><img src="icon.png" alt=""><div><b>Crashed Live</b><small id="astat"></small></div><em class="ver" id="aver"></em></div>
+    <button class="link" id="bQuit">Quit app</button>
+  </div>
 </aside>
 <main id="app"></main>
 <section id="trk" hidden aria-label="Tracker">
@@ -261,13 +297,13 @@ function applySet(s) {
   if (siteChanged && wv) { wv.remove(); wv = null; if (TAB === 'trk') loadTracker(); }
   document.querySelectorAll('.sw').forEach((b) => { const on = !!s[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('bPin').classList.toggle('on', !!s.alwaysOnTop);
-  $('op').value = Math.round(s.opacity * 100); $('rg').value = s.region; $('sd').value = s.statsDepth || 'act';
+  $('op').value = Math.round(s.opacity * 100); $('opv').textContent = Math.round(s.opacity * 100) + '%'; $('rg').value = s.region; $('sd').value = s.statsDepth || 'act';
   if (document.activeElement !== $('site')) $('site').value = s.siteUrl || '';
   if (document.activeElement !== $('acc')) $('acc').value = s.accessCode || '';
   render(LAST);
 }
 document.querySelectorAll('.sw').forEach((b) => b.addEventListener('click', () => window.api.setSettings({ [b.dataset.k]: !SET[b.dataset.k] })));
-$('op').addEventListener('input', (e) => window.api.setSettings({ opacity: +e.target.value / 100 }));
+$('op').addEventListener('input', (e) => { $('opv').textContent = e.target.value + '%'; window.api.setSettings({ opacity: +e.target.value / 100 }); });
 $('acc').addEventListener('change', (e) => window.api.setSettings({ accessCode: e.target.value }));
 function showSite(s) { const t = $('siteStat'); t.textContent = s && s.msg ? s.msg : ''; t.style.color = s && s.ok === false ? 'var(--loss)' : s && s.ok ? 'var(--win)' : ''; }
 window.api.getSite().then(showSite); window.api.onSite(showSite);
@@ -275,12 +311,15 @@ $('site').addEventListener('change', (e) => window.api.setSettings({ siteUrl: e.
 $('sd').addEventListener('change', (e) => window.api.setSettings({ statsDepth: e.target.value }));
 $('rg').addEventListener('change', (e) => window.api.setSettings({ region: e.target.value }));
 $('bPin').addEventListener('click', () => window.api.setSettings({ alwaysOnTop: !SET.alwaysOnTop }));
-$('bSet').addEventListener('click', () => { const p = $('panel'); p.classList.toggle('open'); $('bSet').classList.toggle('on', p.classList.contains('open')); });
+function setPanel(open) { $('panel').classList.toggle('open', open); $('scrim').classList.toggle('open', open); $('bSet').classList.toggle('on', open); }
+$('bSet').addEventListener('click', () => setPanel(!$('panel').classList.contains('open')));
+$('bPanelClose').addEventListener('click', () => setPanel(false));
+$('scrim').addEventListener('click', () => setPanel(false));
 $('bMin').addEventListener('click', () => window.api.minimize());
 $('bClose').addEventListener('click', () => window.api.close());
 $('bQuit').addEventListener('click', () => window.api.quit());
 $('bRefresh').addEventListener('click', () => window.api.refresh());
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('panel').classList.remove('open'); $('bSet').classList.remove('on'); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPanel(false); });
 // ----- Tracker tab: your own site inside the app -----
 let TAB = 'live', wv = null, wvBase = '';
 function showTab(t) {
@@ -358,7 +397,20 @@ function render(s) {
     if (!SET.hideAlly) app.append(team('Your team', 'ally', ally));
   }
 }
+// ----- version indicator (top bar badge + About line in Settings) -----
+let INFO = { version: '', portable: false, packaged: false }, UPD = null;
+function showAbout() {
+  const v = INFO.version ? 'v' + INFO.version : '', u = UPD || {};
+  $('ver').textContent = v; $('aver').textContent = v;
+  $('astat').textContent = u.state === 'downloading' ? 'Downloading v' + u.version + '... ' + (u.pct || 0) + '%'
+    : u.state === 'ready' ? 'v' + u.version + ' is ready. Click Update to restart and install'
+    : INFO.portable ? 'Portable build. Download new versions manually'
+    : !INFO.packaged ? 'Development build'
+    : 'Updates download automatically';
+}
+window.api.getInfo().then((i) => { INFO = i; showAbout(); });
 function showUpdate(u) {
+  UPD = u; showAbout();
   const b = $('bUpdate'), state = u && u.state;
   b.hidden = !state; b.disabled = state !== 'ready';
   b.textContent = state === 'ready' ? 'Update' : 'Downloading ' + ((u && u.pct) || 0) + '%';

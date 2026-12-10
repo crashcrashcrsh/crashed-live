@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   close: () => ipcRenderer.send('win:close'),
   quit: () => ipcRenderer.send('win:quit'),
   refresh: () => ipcRenderer.send('refresh'),
+  getInfo: () => ipcRenderer.invoke('app:info'),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   onUpdate: (cb) => ipcRenderer.on('update', (_e, u) => cb(u)),
   installUpdate: () => ipcRenderer.send('update:install'),

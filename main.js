@@ -600,6 +600,7 @@ else {
     createWindow(); createTray();
     ipcMain.handle('get-state', () => current);
     ipcMain.handle('update:get', () => update);
+    ipcMain.handle('app:info', () => ({ version: app.getVersion(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, packaged: app.isPackaged }));
     ipcMain.on('update:install', installUpdate);
     ipcMain.handle('site:get', () => siteStatus);
     ipcMain.handle('settings:get', () => settings);
