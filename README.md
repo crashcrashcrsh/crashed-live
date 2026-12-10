@@ -1,8 +1,13 @@
 # Crashed Live
 Live Valorant lobby tracker: ranks and stats for everyone in your match. Unofficial. Not affiliated with Riot Games.
 
-Releases: bump `version` in package.json, then `git commit -am "x" && git tag vX.Y.Z && git push && git push --tags`. GitHub builds the installer and the installed app updates itself. Install only the `CrashedLive-Setup.exe` from the GitHub release (the portable exe and build/installer.nsi cannot auto-update).
+Releases: bump `version` in package.json, then `git commit -am "x" && git tag vX.Y.Z && git push && git push --tags`. GitHub builds the installer and the installed app updates itself. Install only the `CrashedLive-Setup.exe` from the GitHub release (the portable exe cannot auto-update).
 Local build: `npm install`, then `npm run dist` (Windows).
+
+## 1.1.0
+- New: Tracker tab. Your own tracker site (Settings -> Website URL, default https://www.crashed.cc/track-123) runs inside the app: profiles, RR graph, leaderboard. Clicking a player in the live lobby opens their profile there (ctrl+click opens the browser). The access code from Settings is filled in for you.
+- New: your own name now shows in the lobby (it used to be "You") and links to your profile like everyone else.
+- The embedded page can only ever load your own site; links to other sites open in the browser.
 
 ## History (before the rename)
 Versions 1.1.0 to 1.3.0 were released as "Valorant Side Tracker". The act-wide stats below shipped in 1.3.0, so Crashed Live 1.0.0 already includes them.

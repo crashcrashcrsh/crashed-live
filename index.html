@@ -98,6 +98,16 @@
   .form { display: flex; gap: 3px; margin-left: auto; }
   .form i { width: 14px; height: 5px; border-radius: 3px; background: #4a4a4a; }
   .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
+  .tabs { display: flex; gap: 2px; margin-left: 6px; }
+  .tab { font: inherit; font-size: 12px; font-weight: 700; color: var(--text-secondary); background: none; border: 0; border-radius: 7px; padding: .3rem .7rem; cursor: pointer; transition: background .15s, color .15s; }
+  .tab:hover { color: var(--text-primary); } .tab.on { color: var(--text-primary); background: var(--surface-hover); }
+  #trk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #trk[hidden] { display: none; }
+  #trkbar { flex: none; display: flex; align-items: center; gap: 2px; padding: 3px 6px; border-bottom: 1px solid var(--border); background: rgba(10,10,10,0.92); }
+  #trkbar .ib { font-size: 15px; font-weight: 700; } #trkbar .sp { flex: 1; }
+  #trkbody { flex: 1; min-height: 0; display: flex; }
+  #trkbody webview { flex: 1; border: 0; background: var(--bg); }
+  @media (max-width: 520px) { .brand span, #stxt { display: none; } }
   .nm-link { cursor: pointer; } .nm-link:hover { text-decoration: underline; }
   .opt.col { flex-direction: column; align-items: stretch; }
   .opt.col small { max-width: none; }
@@ -111,6 +121,7 @@
 <header id="bar">
   <div class="brand"><img src="icon.png" alt=""><span><b>crashed</b> live</span></div>
   <div class="status"><i class="dot" id="dot"></i><span id="stxt">Starting</span></div>
+  <div class="tabs" role="tablist"><button class="tab on" id="tLive" role="tab" aria-selected="true">Live</button><button class="tab" id="tTrk" role="tab" aria-selected="false">Tracker</button></div>
   <div class="btns">
     <button class="ib" id="bRefresh" title="Refresh match" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button class="ib" id="bPin" title="Always on top" aria-label="Always on top"><svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 3h6l-1 6 4 4H6l4-4z"/></svg></button>
@@ -128,7 +139,7 @@
   <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
   <div class="opt"><span>Show on match start<small>Pop the window up when a match begins</small></span><button class="sw" data-k="autoShow" role="switch"></button></div>
   <div class="opt"><span>Send match to website<small>Lets live.html on your site show the lobby</small></span><button class="sw" data-k="sendLive" role="switch"></button></div>
-  <div class="opt col"><span>Website URL<small>Click a player name to open their profile on your tracker site</small></span><input type="text" id="site" placeholder="https://your-site.vercel.app" spellcheck="false" autocomplete="off">
+  <div class="opt col"><span>Website URL<small>Click a player name to open their profile on your tracker site</small></span><input type="text" id="site" placeholder="https://www.crashed.cc/track-123" spellcheck="false" autocomplete="off">
     <small id="siteStat"></small>
     <span style="margin-top:8px">Access code<small>Same as ACCESS_CODE on your site. Leave empty if you did not set one</small></span><input type="password" id="acc" autocomplete="off" spellcheck="false" aria-label="access code"></div>
   <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
@@ -138,6 +149,10 @@
   <button class="link" id="bQuit">Quit app</button>
 </aside>
 <main id="app"></main>
+<section id="trk" hidden aria-label="Tracker">
+  <div id="trkbar"><button class="ib" id="wBack" title="Back" aria-label="Back">←</button><button class="ib" id="wHome" title="Tracker home" aria-label="Home">⌂</button><button class="ib" id="wReload" title="Reload" aria-label="Reload">↻</button><span class="sp"></span><button class="ib" id="wExt" title="Open in browser" aria-label="Open in browser">↗</button></div>
+  <div id="trkbody"></div>
+</section>
 <footer>unofficial · not affiliated with riot games</footer>
 <script>
 const app = document.getElementById('app');
@@ -158,14 +173,13 @@ function row(p) {
   const top = el('div', 'top');
   const ag = el('img', 'agent'); if (p.agent.icon) ag.src = p.agent.icon; ag.alt = p.agent.name;
   const who = el('div', 'who');
-  const showName = !p.hidden && p.name;
+  const showName = p.name && (!p.hidden || p.self);
   const name = el('div', 'name');
-  if (p.self) name.textContent = 'You';
-  else if (showName) {
+  if (showName) {
     const i = p.name.lastIndexOf('#'); name.append(p.name.slice(0, i)); name.append(el('i', '', p.name.slice(i)));
-    if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open profile on your site'; name.addEventListener('click', () => window.api.openProfile({ name: p.name, puuid: p.puuid })); }
+    if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open in the Tracker tab (ctrl+click: browser)'; name.addEventListener('click', (ev) => (ev.ctrlKey || ev.metaKey ? window.api.openProfile({ name: p.name, puuid: p.puuid }) : openInTracker({ name: p.name, puuid: p.puuid }))); }
   }
-  else name.textContent = p.agent.name;
+  else name.textContent = p.self ? 'You' : p.agent.name;
   const sub = el('div', 'sub');
   if (p.self) sub.append(el('span', 'tag me', 'you'));
   else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
@@ -235,10 +249,12 @@ function team(title, cls, list) {
 }
 
 
-let SET = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: '', sendLive: true, accessCode: '', statsDepth: 'act' }, LAST = { status: 'waiting' };
+let SET = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act' }, LAST = { status: 'waiting' };
 const $ = (id) => document.getElementById(id);
 function applySet(s) {
+  const siteChanged = SET.siteUrl !== s.siteUrl || SET.accessCode !== s.accessCode;
   SET = s;
+  if (siteChanged && wv) { wv.remove(); wv = null; if (TAB === 'trk') loadTracker(); }
   document.querySelectorAll('.sw').forEach((b) => { const on = !!s[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('bPin').classList.toggle('on', !!s.alwaysOnTop);
   $('op').value = Math.round(s.opacity * 100); $('rg').value = s.region; $('sd').value = s.statsDepth || 'act';
@@ -261,6 +277,48 @@ $('bClose').addEventListener('click', () => window.api.close());
 $('bQuit').addEventListener('click', () => window.api.quit());
 $('bRefresh').addEventListener('click', () => window.api.refresh());
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('panel').classList.remove('open'); $('bSet').classList.remove('on'); } });
+// ----- Tracker tab: your own site inside the app -----
+let TAB = 'live', wv = null, wvBase = '';
+function showTab(t) {
+  TAB = t;
+  $('app').hidden = t !== 'live'; document.querySelector('footer').hidden = t !== 'live'; $('trk').hidden = t !== 'trk';
+  $('tLive').classList.toggle('on', t === 'live'); $('tTrk').classList.toggle('on', t === 'trk');
+  $('tLive').setAttribute('aria-selected', t === 'live'); $('tTrk').setAttribute('aria-selected', t === 'trk');
+  if (t === 'trk' && !wv) loadTracker();
+}
+function trkNotice(html) { $('trkbody').replaceChildren(); const n = el('div', 'notice'); n.innerHTML = html; $('trkbody').append(n); wv = null; }
+async function loadTracker(url) {
+  const home = await window.api.trackerUrl();
+  if (!home) return trkNotice('<b>No website set</b>Open Settings and enter your Website URL.');
+  makeWebview(url || home, home);
+}
+function makeWebview(url, home) {
+  if (wv && wvBase !== home) { wv.remove(); wv = null; }          // the site changed: start over
+  if (wv) { wv.src = url; return; }
+  $('trkbody').replaceChildren();
+  wv = document.createElement('webview'); wvBase = home;
+  wv.setAttribute('partition', 'persist:tracker');                  // keeps your saved players / access code between launches
+  wv.setAttribute('src', url);
+  wv.addEventListener('dom-ready', () => {
+    // sign in with the access code from Settings (the site keeps it in localStorage). reloads once when it had to be set
+    const code = SET.accessCode;
+    if (!code) return;
+    wv.executeJavaScript(`(()=>{try{if(localStorage.getItem('vt:access')!==${JSON.stringify(code)}){localStorage.setItem('vt:access',${JSON.stringify(code)});return true}}catch(e){}return false})()`).then((c) => { if (c) wv.reload(); }).catch(() => {});
+  });
+  $('trkbody').append(wv);
+}
+async function openInTracker(p) {
+  const url = await window.api.profileUrl(p), home = await window.api.trackerUrl();
+  if (!url || !home) return;
+  showTab('trk'); makeWebview(url, home);
+}
+$('tLive').addEventListener('click', () => showTab('live'));
+$('tTrk').addEventListener('click', () => showTab('trk'));
+$('wBack').addEventListener('click', () => { try { if (wv && wv.canGoBack()) wv.goBack(); } catch {} });
+$('wReload').addEventListener('click', () => { try { if (wv) wv.reload(); } catch {} });
+$('wHome').addEventListener('click', async () => { const home = await window.api.trackerUrl(); if (home) makeWebview(home, home); });
+$('wExt').addEventListener('click', () => { try { if (wv) window.api.openExternal(wv.getURL()); } catch {} });
+
 function setStatus(s) {
   const d = $('dot'), t = $('stxt');
   if (s.status === 'match') { d.className = 'dot live'; t.textContent = 'In match'; }

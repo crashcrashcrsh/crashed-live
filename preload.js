@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   getSite: () => ipcRenderer.invoke('site:get'),
   onSite: (cb) => ipcRenderer.on('site', (_e, s) => cb(s)),
   openProfile: (p) => ipcRenderer.send('open-profile', p),
+  profileUrl: (p) => ipcRenderer.invoke('profile-url', p),
+  trackerUrl: () => ipcRenderer.invoke('tracker-url'),
+  openExternal: (u) => ipcRenderer.send('open-external', u),
 });

@@ -333,7 +333,7 @@ async function buildMatch(reg, auth, h, id) {
   const mp = maps[String(m.json.MapID || '').toLowerCase()];
   const info = { map: mp?.name || '', art: mp?.art || null, queue: queueName(m.json.MatchmakingData?.QueueID) };
   // Names: only for players who are NOT hidden. Hidden players are never looked up. Names are optional: a failure here does not stop the match.
-  const ids = players.filter((p) => !p.hidden && !p.self).map((p) => p.puuid);
+  const ids = players.filter((p) => p.self || !p.hidden).map((p) => p.puuid);
   if (ids.length) {
     try {
       const r = await request(`${pd}/name-service/v2/players`, { method: 'PUT', headers: h, body: ids });
@@ -390,7 +390,7 @@ function livePayload() {
     players: (s.players || []).map((p) => ({
       puuid: p.puuid, ally: !!p.ally, self: !!p.self, hidden: !!p.hidden, failed: !!p.failed,
       agent: { name: p.agent?.name || '', icon: p.agent?.icon || null },
-      name: p.hidden ? null : p.name,
+      name: p.hidden && !p.self ? null : p.name,
       rank: p.rank ? { tier: p.rank.tier, name: p.rank.name } : null,
       peak: p.peak ? { tier: p.peak.tier, name: p.peak.name, act: p.peak.act } : null,
       rr: p.rr, last: p.last, act: p.act,
@@ -436,7 +436,7 @@ function checkUpdates() {
 }
 
 /* ---------- settings ---------- */
-const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: '', sendLive: true, accessCode: '', statsDepth: 'act', bounds: null };
+const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', bounds: null };
 let settings = { ...DEFAULTS }, tray = null, quitting = false;
 const ICON = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -466,6 +466,21 @@ function patchSettings(patch) {
   if ('siteUrl' in patch || 'accessCode' in patch || 'sendLive' in patch) { siteStatus = { ok: null, msg: '' }; queueSend(); }
 }
 
+/* ---------- tracker tab helpers ---------- */
+function siteOrigin() { try { const u = new URL(settings.siteUrl); return /^https?:$/.test(u.protocol) ? u.origin : ''; } catch { return ''; } }
+// the tracker page for one player on your site: <Website URL>?u=name#tag&r=region&p=puuid
+function profileUrl(p) {
+  try {
+    const u = new URL(settings.siteUrl), reg = getRegion();
+    if (!/^https?:$/.test(u.protocol) || !p || typeof p.name !== 'string' || !p.name.includes('#') || p.name.length > 40) return '';
+    u.search = ''; u.hash = '';
+    u.searchParams.set('u', p.name);
+    if (reg) u.searchParams.set('r', reg.region);
+    if (/^[0-9a-f-]{36}$/i.test(String(p.puuid || ''))) u.searchParams.set('p', p.puuid);
+    return u.toString();
+  } catch { return ''; }
+}
+
 /* ---------- tray + window ---------- */
 function showWin() { if (!win) return; win.show(); if (win.isMinimized()) win.restore(); win.focus(); }
 function buildTrayMenu() {
@@ -488,9 +503,14 @@ function createWindow() {
   win = new BrowserWindow({
     width: b.width || 430, height: b.height || 860, x: b.x, y: b.y, minWidth: 380, minHeight: 440,
     frame: false, show: false, backgroundColor: '#070707', title: 'Crashed Live', icon: ICON,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, webviewTag: true },
   });
   win.setMenu(null);
+  // the Tracker tab is a <webview>. it may only ever load your own site (Settings -> Website URL) and gets no access to the app
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    delete prefs.preload; prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    try { if (new URL(params.src).origin !== siteOrigin()) e.preventDefault(); } catch { e.preventDefault(); }
+  });
   win.once('ready-to-show', () => { win.show(); applySettings(); });
   win.loadFile('index.html');
   let t; const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isMinimized()) { settings.bounds = win.getBounds(); saveSettings(); } }, 500); };
@@ -502,6 +522,11 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 else {
   app.on('second-instance', showWin);
+  app.on('web-contents-created', (_e, contents) => {
+    if (contents.getType() !== 'webview') return;
+    contents.setWindowOpenHandler(({ url }) => { try { if (/^https?:$/.test(new URL(url).protocol)) shell.openExternal(url); } catch {} return { action: 'deny' }; });
+    contents.on('will-navigate', (ev, url) => { try { if (new URL(url).origin !== siteOrigin()) { ev.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } } catch { ev.preventDefault(); } });
+  });
   app.whenReady().then(async () => {
     loadSettings(); loadRecs();
     setInterval(saveRecs, 30000);
@@ -515,18 +540,10 @@ else {
     ipcMain.on('win:quit', () => { quitting = true; app.quit(); });
     ipcMain.on('refresh', () => { matchId = null; live = null; poll(); });
     // open a player's profile on your own tracker site (Settings -> Website URL). only http(s) links are ever opened
-    ipcMain.on('open-profile', (_e, p) => {
-      try {
-        const u = new URL(settings.siteUrl);
-        const reg = getRegion();
-        if (!/^https?:$/.test(u.protocol) || !p || typeof p.name !== 'string' || !p.name.includes('#') || p.name.length > 40) return;
-        u.search = ''; u.hash = '';
-        u.searchParams.set('u', p.name);
-        if (reg) u.searchParams.set('r', reg.region);
-        if (/^[0-9a-f-]{36}$/i.test(String(p.puuid || ''))) u.searchParams.set('p', p.puuid);
-        shell.openExternal(u.toString());
-      } catch {}
-    });
+    ipcMain.on('open-profile', (_e, p) => { const u = profileUrl(p); if (u) shell.openExternal(u); });   // ctrl+click: open in the browser instead
+    ipcMain.handle('profile-url', (_e, p) => profileUrl(p));
+    ipcMain.handle('tracker-url', () => (siteOrigin() ? settings.siteUrl : ''));
+    ipcMain.on('open-external', (_e, url) => { try { if (new URL(url).origin === siteOrigin()) shell.openExternal(url); } catch {} });
     await loadAssets();
     poll(); setInterval(poll, POLL_MS);
     setInterval(queueSend, 30000);      // heartbeat so the website knows the app is still running
