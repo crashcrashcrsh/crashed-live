@@ -546,8 +546,10 @@ function manualCheck() {
   updater.checkForUpdates().catch(() => {});
 }
 // release notes shown on the Updates tab, read from this app's GitHub Releases (same repo as build.publish in package.json)
-let PUB = { owner: '', repo: '' };
-try { const p = require('./package.json').build.publish; PUB = Array.isArray(p) ? p[0] : p; } catch {}
+// electron-builder strips the "build" section from the package.json inside the installed app, so the repo is also written here as a fallback.
+// keep this in sync with build.publish in package.json
+let PUB = { owner: 'crashcrashcrsh', repo: 'crashed-live' };
+try { const p = require('./package.json').build.publish; const q = Array.isArray(p) ? p[0] : p; if (q && q.owner && q.repo) PUB = q; } catch {}
 let relCache = { at: 0, list: [] };
 async function getReleases(force) {
   if (!force && relCache.list.length && Date.now() - relCache.at < 5 * 60 * 1000) return { ok: true, list: relCache.list };
