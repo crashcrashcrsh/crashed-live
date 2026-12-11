@@ -12,9 +12,22 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm install
       - run: npx electron-builder --win nsis portable --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # fills the release notes (shown on the app's Updates tab) from your commit messages, unless you already wrote notes on GitHub
+      - name: Release notes from commits
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)" ]; then
+            prev=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)
+            notes=$(git log ${prev:+$prev..}"$GITHUB_REF_NAME" --no-merges --pretty='- %s' | grep -Ev '^- v?[0-9]+\.[0-9]+\.[0-9]+$' || true)
+            [ -n "$notes" ] && gh release edit "$GITHUB_REF_NAME" --notes "$(printf '## Changes\n%s' "$notes")"
+          fi

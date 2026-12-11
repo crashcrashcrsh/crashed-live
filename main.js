@@ -514,7 +514,7 @@ function queueSend() {
 
 /* ---------- auto update (installer build only) ---------- */
 // Needs the GitHub repo in package.json -> build.publish. Checks at start and every 15 minutes, downloads in the background, then shows an Update button.
-let updater = null, update = { state: '', version: '', pct: 0 };   // state: '' | 'downloading' | 'ready'
+let updater = null, update = { state: '', version: '', pct: 0, checking: false, msg: '' };   // state: '' | 'downloading' | 'ready'
 function setUpdate(patch) {
   update = { ...update, ...patch };
   if (win && !win.isDestroyed()) win.webContents.send('update', update);
@@ -529,13 +529,42 @@ function checkUpdates() {
   try {
     updater = require('electron-updater').autoUpdater;
     updater.autoDownload = true; updater.autoInstallOnAppQuit = true;
-    updater.on('update-available', (i) => setUpdate({ state: 'downloading', version: i.version, pct: 0 }));
+    updater.on('checking-for-update', () => setUpdate({ checking: true, msg: '' }));
+    updater.on('update-not-available', () => setUpdate({ checking: false, msg: 'You are on the latest version' }));
+    updater.on('update-available', (i) => setUpdate({ checking: false, state: 'downloading', version: i.version, pct: 0, msg: '' }));
     updater.on('download-progress', (p) => setUpdate({ state: 'downloading', pct: Math.round(p.percent) }));
-    updater.on('update-downloaded', (i) => setUpdate({ state: 'ready', version: i.version }));
-    updater.on('error', (e) => { console.error('update check failed', e.message); if (update.state === 'downloading') setUpdate({ state: '' }); });
+    updater.on('update-downloaded', (i) => setUpdate({ checking: false, state: 'ready', version: i.version, msg: '' }));
+    updater.on('error', (e) => { console.error('update check failed', e.message); setUpdate({ checking: false, msg: 'Could not check for updates', ...(update.state === 'downloading' ? { state: '' } : {}) }); });
     const check = () => updater.checkForUpdates().catch(() => {});
     check(); setInterval(check, 15 * 60 * 1000);
   } catch (e) { console.error('updater unavailable', e.message); }
+}
+// "Check for updates" button on the Updates tab
+function manualCheck() {
+  if (update.state === 'downloading' || update.state === 'ready' || update.checking) return;
+  if (!updater) { setUpdate({ msg: process.env.PORTABLE_EXECUTABLE_DIR ? 'The portable build cannot update itself. Download the new version from GitHub' : 'Updates only work in the installed app' }); return; }
+  updater.checkForUpdates().catch(() => {});
+}
+// release notes shown on the Updates tab, read from this app's GitHub Releases (same repo as build.publish in package.json)
+let PUB = { owner: '', repo: '' };
+try { const p = require('./package.json').build.publish; PUB = Array.isArray(p) ? p[0] : p; } catch {}
+let relCache = { at: 0, list: [] };
+async function getReleases(force) {
+  if (!force && relCache.list.length && Date.now() - relCache.at < 5 * 60 * 1000) return { ok: true, list: relCache.list };
+  if (!PUB.owner || !PUB.repo) return { ok: false, list: [], msg: 'No GitHub repo set in package.json' };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${PUB.owner}/${PUB.repo}/releases?per_page=20`, { headers: { 'User-Agent': 'crashed-live', Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return { ok: false, list: relCache.list, msg: r.status === 403 ? 'GitHub rate limit hit. Try again later' : 'GitHub answered ' + r.status };
+    const list = (await r.json()).filter((x) => !x.draft).map((x) => ({
+      tag: String(x.tag_name || ''), name: String(x.name || x.tag_name || ''), date: x.published_at || x.created_at || '',
+      body: String(x.body || '').slice(0, 8000), url: String(x.html_url || ''), pre: !!x.prerelease,
+    }));
+    relCache = { at: Date.now(), list };
+    return { ok: true, list };
+  } catch { return { ok: false, list: relCache.list, msg: 'Could not reach GitHub' }; }
+}
+function openRelease(url) {   // only ever opens this repo's github.com pages
+  try { const u = new URL(url); if (u.protocol === 'https:' && u.hostname === 'github.com' && u.pathname.toLowerCase().startsWith(`/${PUB.owner}/${PUB.repo}/`.toLowerCase())) shell.openExternal(u.toString()); } catch {}
 }
 
 /* ---------- settings ---------- */
@@ -642,6 +671,9 @@ else {
     ipcMain.handle('update:get', () => update);
     ipcMain.handle('app:info', () => ({ version: app.getVersion(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, packaged: app.isPackaged }));
     ipcMain.on('update:install', installUpdate);
+    ipcMain.on('update:check', manualCheck);
+    ipcMain.handle('releases:get', (_e, force) => getReleases(!!force));
+    ipcMain.on('open-release', (_e, url) => openRelease(url));
     ipcMain.handle('site:get', () => siteStatus);
     ipcMain.handle('settings:get', () => settings);
     ipcMain.handle('settings:set', (_e, patch) => patchSettings(patch || {}));
