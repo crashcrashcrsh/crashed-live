@@ -33,7 +33,7 @@
   .row { position: relative; min-height: 50px; padding-top: 5px; padding-bottom: 5px; margin-bottom: 4px; border: 1px solid var(--border); border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 13%, transparent), transparent 40%), rgba(255,255,255,0.028); }
   .row:hover { border-color: var(--border-hover); }
   .row::before { content: ''; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--c); }
-  .row.self { border-color: rgba(184,138,201,.6); background: rgba(184,138,201,.13); }
+  .row.self { border-color: rgba(255,184,212,.6); background: rgba(255,184,212,.13); }
   .player { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .agent { width: 36px; height: 36px; border-radius: 8px; background: var(--surface-hover); flex: none; }
   .who { min-width: 0; }
@@ -242,7 +242,7 @@
   @media (prefers-reduced-motion: reduce) { .pc { transition: none; } .pc:hover { transform: none; } }
   @media (prefers-reduced-motion: reduce) { .qbar.queue .qdot { animation: none; } }
   /* ---------- full loadout view (VRY style) ---------- */
-  #lv { position: fixed; inset: var(--lv-top, 0px) 0 0 0; z-index: 25; overflow: auto; padding: 14px; background: radial-gradient(1100px 560px at 88% -12%, rgba(255,70,85,.11), transparent 60%), radial-gradient(900px 520px at -5% 112%, rgba(184,138,201,.10), transparent 60%), #07070a; }
+  #lv { position: fixed; inset: var(--lv-top, 0px) 0 0 0; z-index: 25; overflow: auto; padding: 14px; background: radial-gradient(1100px 560px at 88% -12%, rgba(255,70,85,.11), transparent 60%), radial-gradient(900px 520px at -5% 112%, rgba(255,184,212,.10), transparent 60%), #07070a; }
   #lv[hidden] { display: none; }
   .lv-in { min-height: 100%; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 16px 20px 20px; }
   .lv-grid { --lvh: clamp(62px, calc((100vh - 250px) / 6.6), 116px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(250px, 285px); gap: 6px 18px; align-items: start; }
@@ -293,6 +293,44 @@
   :root { --lv-top: 40px; }
   .lmore { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
   .lo:hover .lmore { color: var(--text-primary); }
+
+  /* ===== v2 redesign: compact overlay, pink accent ===== */
+  :root { --bg: #08060a; --accent: #ffb8d4; --accent-2: #e6cfff; --win: #52e3a4; --loss: #ff5d5d; --draw: #ffc46b;
+    --surface: rgba(255,255,255,.035); --surface-hover: rgba(255,255,255,.07); --border: rgba(255,255,255,.07); --border-hover: rgba(255,255,255,.16);
+    --text-secondary: #a79fab; --text-muted: #70687a; }
+  body { background: radial-gradient(700px 380px at 100% -10%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 65%), radial-gradient(600px 360px at -10% 115%, color-mix(in srgb, var(--accent-2) 8%, transparent), transparent 65%), var(--bg); }
+  #bar { background: rgba(11,7,13,.92); }
+  .tab.on { color: #fff; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  #panel { background: #0f0a12; }
+  main { padding: 10px; gap: 8px; }
+  main > * { width: 100%; max-width: 1080px; margin-inline: auto; }
+  .matchbar { padding: .45rem .75rem; border-radius: 10px; }
+  .matchbar b { font-size: 14px; }
+  .matchbar small { font-size: 11px; }
+  .cols { grid-template-columns: minmax(0, 1fr) 112px 104px repeat(5, 42px) 54px; gap: 6px; padding: 0 10px; }
+  .head { margin-bottom: 3px; font-size: 9.5px; letter-spacing: .03em; text-transform: none; }
+  .head h2 { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+  .row { min-height: 42px; padding-top: 4px; padding-bottom: 4px; margin-bottom: 3px; border-radius: 9px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #555) 12%, transparent), transparent 38%), rgba(255,255,255,.025); }
+  .row::before { top: 7px; bottom: 7px; }
+  .row.self { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), color-mix(in srgb, var(--accent) 4%, transparent) 70%); }
+  .agent { width: 30px; height: 30px; border-radius: 7px; }
+  .player { gap: 8px; }
+  .name { font-size: 13px; }
+  .sub { font-size: 10.5px; }
+  .rank img { width: 26px; height: 26px; } .peak img { width: 18px; height: 18px; }
+  .r1 { font-size: 12px; } .r2 { font-size: 10.5px; }
+  .stat b { font-size: 13px; }
+  .form i { width: 6px; height: 14px; border-radius: 3px; }
+  .tag.me { background: var(--accent); color: #1a0612; }
+  /* lobby: same rows as the match view, with a faded agent banner */
+  .lobby { gap: 8px; }
+  .qbar { padding: 8px 12px; gap: 10px; border-radius: 10px; background: linear-gradient(100deg, color-mix(in srgb, var(--q) 18%, transparent), transparent 65%), var(--surface); }
+  .qbar h2 { font-size: 15px; text-transform: none; }
+  .qbar p { font-size: 11.5px; }
+  .qside b { font-size: 15px; }
+  .qside small { font-size: 10.5px; letter-spacing: 0; text-transform: none; }
+  .row.pb { isolation: isolate; overflow: hidden; }
+  .row.pb::after { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--art) right center / cover no-repeat; opacity: .3; -webkit-mask-image: linear-gradient(270deg, #000, transparent 60%); mask-image: linear-gradient(270deg, #000, transparent 60%); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -606,42 +644,28 @@ const clock = (since) => { const s = Math.max(0, Math.floor((Date.now() - since)
 let qSince = 0;
 setInterval(() => { const t = $('qtime'); if (t && qSince) t.textContent = clock(qSince); }, 1000);
 
-function lobbyCard(p) {
-  // reuse the in-game row's pieces (name, rank, peak, stats, form) and lay them out as a tall card
-  const r = row(p), [player, rank, peak, ...rest] = r.children, form = rest.pop();
-  const c = el('article', 'pc' + (p.self ? ' self' : '')); c.style.setProperty('--tc', r.style.getPropertyValue('--tc'));
-  const icon = player.querySelector('.agent'), who = player.querySelector('.who'), games = who.querySelector('.games');
-  if (p.agent.icon) {
-    const art = el('img', 'art'); art.alt = '';
-    art.src = p.agent.icon.replace('smallart', 'largeart');          // tall version of the player card
-    art.onerror = () => { art.onerror = null; art.src = icon.src; };
-    c.append(art);
-  }
-  // under the name: "Leader · Level 40" (the row repeats "you", which the card's border already shows)
-  const sub = who.querySelector('.sub'); sub.replaceChildren(el('span', '', p.agent.name));
-  const grid = el('div', 'pgrid'); grid.append(...rest);
-  const info = el('div', 'pinfo'); info.append(rank, peak, grid, form);
-  if (games) { games.textContent = games.textContent.replace('· ', ''); info.append(games); }
-  if (p.self) c.append(el('span', 'pme', 'you'));
-  c.append(who, info);
-  return c;
-}
-
 function lobby(party) {
   const box = el('div', 'lobby'), queued = party.state === 'In queue';
   qSince = queued ? party.since : 0;
   const bar = el('div', 'qbar' + (queued ? ' queue' : '')), text = el('div'), side = el('div', 'qside');
   text.append(el('h2', '', queued ? 'In queue' : 'In lobby'), el('p', '', party.queue + (queued ? ' · searching for a match' : '')));
   if (queued && party.since) { const t = el('b', '', clock(party.since)); t.id = 'qtime'; side.append(t, el('small', '', 'time in queue')); }
-  else side.append(el('b', '', party.players.length + ' / 5'), el('small', '', 'party'));
+  else side.append(el('b', '', party.players.length + ' / 5'), el('small', '', 'in party'));
   bar.append(el('i', 'qdot'), text, side);
 
-  // only real players, you in the middle like in the game's lobby
+  // you first, then the rest of the party
   const me = party.players.find((p) => p.self), seats = party.players.filter((p) => p !== me);
-  if (me) seats.splice(Math.floor(party.players.length / 2), 0, me);
-  const slots = el('div', 'slots' + (seats.length === 1 ? ' solo' : ''));
-  seats.forEach((p) => slots.append(lobbyCard(p)));
-  box.append(bar, slots);
+  if (me) seats.unshift(me);
+  const list = el('section', 'team'), head = el('div', 'head cols'), h = el('h2', '', 'Party');
+  head.append(h, ...['Rank', 'Peak', 'K/D', 'HS%', 'ACS', 'ADR', 'Win', 'Last 5'].map((x) => el('span', '', x)));
+  list.append(head);
+  seats.forEach((p) => {
+    const r = row(p); r.classList.add('pb');
+    const u = p.agent && p.agent.icon && String(p.agent.icon);
+    if (u && u.startsWith('https://media.valorant-api.com/')) r.style.setProperty('--art', `url("${u.replace('smallart', 'wideart')}")`);
+    list.append(r);
+  });
+  box.append(bar, list);
   return box;
 }
 
