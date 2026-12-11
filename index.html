@@ -342,6 +342,8 @@
     linear-gradient(180deg, #0b0d16, #080a11); }
   #bar { background: rgba(9,11,19,.94); }
   #panel { background: var(--ink); }
+  /* "Waiting for VALORANT" etc: the old side margins beat main > * { margin-inline: auto }, so it sat left of center */
+  main > .notice { margin: 36vh auto 0; padding: 0 24px; max-width: 520px; }
 
   .lobby { max-width: 860px; gap: 14px; padding-top: 4px; }
   .lobby .qbar { padding: 12px 18px; gap: 12px; border-radius: 14px; border-color: var(--border); background: linear-gradient(100deg, color-mix(in srgb, var(--q) 16%, transparent), transparent 60%), rgba(255,255,255,.03); }
@@ -388,6 +390,36 @@
     .lp-player { grid-column: 1 / -1; }
   }
   @media (prefers-reduced-motion: reduce) { .lp { transition: none; } }
+
+  .row.has-lo { cursor: pointer; }
+  .row.has-lo:hover { background-color: rgba(255,255,255,.045); }
+
+  /* short windows (small second monitor): shrink rows so a full 10 player match fits without scrolling */
+  @media (max-height: 780px) {
+    main { padding: 8px 10px; gap: 6px; }
+    .matchbar { padding: .3rem .7rem; }
+    .head { margin-bottom: 1px; }
+    .row { min-height: 36px; padding-top: 2px; padding-bottom: 2px; margin-bottom: 2px; }
+    .agent { width: 28px; height: 28px; }
+    footer { padding: 2px 0 4px; }
+    .lobby { gap: 8px; }
+    .lp-list { gap: 6px; }
+    .lp { min-height: 62px; padding: 6px 16px 6px 10px; }
+    .lp-ava { width: 44px; height: 44px; }
+    .lp-rank > img { width: 36px; height: 36px; }
+  }
+  @media (max-height: 640px) {
+    .row { min-height: 30px; }
+    .row .who { display: flex; align-items: center; gap: 8px; }
+    .agent { width: 24px; height: 24px; }
+    .matchbar b { font-size: 13px; }
+    .matchbar br { display: none; }
+    .matchbar small { margin-left: 8px; }
+    .matchbar { gap: 8px; justify-content: flex-start; }
+    .lp { min-height: 54px; }
+    .lp-ava { width: 38px; height: 38px; }
+    .lp-who { gap: 3px; }
+  }
 </style>
 </head>
 <body>
@@ -419,7 +451,7 @@
       <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
       <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
         <select id="sd"><option value="quick">Last 5 games</option><option value="recent">Last 20 games</option><option value="act">Whole act</option></select></div>
-      <div class="opt"><span>Show skins<small>Phantom, Vandal and Sheriff skins under every player. Click them for the full loadout</small></span><button class="sw" data-k="showLoadouts" role="switch"></button></div>
+      <div class="opt"><span>Full loadout on click<small>Click a player in a match to see all of their skins</small></span><button class="sw" data-k="showLoadouts" role="switch"></button></div>
       <div class="opt"><span>Region<small>Auto reads it from VALORANT</small></span>
         <select id="rg"><option value="auto">Auto</option><option value="na">NA</option><option value="eu">EU</option><option value="ap">AP</option><option value="kr">KR</option><option value="latam">LATAM</option><option value="br">BR</option></select></div>
     </div></section>
@@ -555,7 +587,7 @@ function row(p) {
   const name = el('div', 'name');
   if (showName) {
     const i = p.name.lastIndexOf('#'); name.append(p.name.slice(0, i)); name.append(el('i', '', p.name.slice(i)));
-    if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open in the Tracker tab (ctrl+click: browser)'; name.addEventListener('click', (ev) => (ev.ctrlKey || ev.metaKey ? window.api.openProfile({ name: p.name, puuid: p.puuid }) : openInTracker({ name: p.name, puuid: p.puuid }))); }
+    if (SET.siteUrl) { name.classList.add('nm-link'); name.title = 'Open in the Tracker tab (ctrl+click: browser)'; name.addEventListener('click', (ev) => (ev.stopPropagation(), ev.ctrlKey || ev.metaKey ? window.api.openProfile({ name: p.name, puuid: p.puuid }) : openInTracker({ name: p.name, puuid: p.puuid }))); }
   }
   else name.textContent = p.self ? 'You' : p.agent.name;
   const sub = el('div', 'sub'), s = p.stats;
@@ -604,7 +636,8 @@ function row(p) {
   const f = el('div', 'form'), form = (s && s.form) || [];
   if (form.length) { f.title = 'Last ' + form.length + ' ranked games (oldest to newest)'; form.slice().reverse().forEach((w) => f.append(el('i', w ? 'w' : 'l'))); }
   r.append(f);
-  const lo = loadoutBar(p); if (lo) r.append(lo);   // not part of the lobby card: party members have no loadout
+  // no skins under the player any more: click the row to open the full loadout (party members in the lobby have none)
+  if (SET.showLoadouts && p.loadout && p.loadout.length) { r.classList.add('has-lo'); r.title = 'Click for the full loadout'; r.addEventListener('click', () => lvOpen(p)); }
   return r;
 }
 
