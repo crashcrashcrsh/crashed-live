@@ -1,6 +1,6 @@
 {
   "name": "crashed-live",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Live Valorant match tracker: ranks and stats for everyone in your match.",
   "main": "main.js",
   "scripts": {
@@ -28,7 +28,7 @@
     "files": [
       "main.js",
       "preload.js",
-      "index.html",
+      "appindex.html",
       "icon.png",
       "package.json"
     ],

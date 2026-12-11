@@ -1,7 +1,7 @@
-// Crashed Live: reads the local Riot Client, then the live-match (core-game) endpoints.
+// Crashed Live: reads the local Riot Client, then the agent select (pregame) and live-match (core-game) endpoints.
 // Endpoints: https://valapidocs.techchrism.me/
 // Rules baked in:
-//  - Pre-game (agent select) endpoints are never called, so enemies only appear once the match is live.
+//  - Agent select is read only (never selects, locks or dodges) and shows your own team. Enemies only appear once the match is live.
 //  - Players with "Incognito" (streamer mode) on are shown by agent only. Their names are never requested.
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, screen } = require('electron');
 const fs = require('fs');
@@ -297,7 +297,7 @@ function deepen(lv, p, pd, h) {
 /* ---------- live match ---------- */
 const QUEUES = { competitive: 'Competitive', unrated: 'Unrated', swiftplay: 'Swiftplay', spikerush: 'Spike Rush', deathmatch: 'Deathmatch', hurm: 'Team Deathmatch', ggteam: 'Escalation', snowball: 'Snowball Fight', premier: 'Premier', 'premier-seasonmatch': 'Premier' };
 const queueName = (q) => (q ? QUEUES[String(q).toLowerCase()] || String(q).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Custom');
-let live = null;                                     // { id, pd, info, players, lastRetry } for the match on screen
+let live = null;                                     // { id, pre, pd, info, players, lastRetry } for the match or agent select on screen
 function pushLive() { if (live) push({ status: 'match', info: live.info, players: live.players.map((p) => ({ ...p })) }); }
 
 async function fillPlayer(lv, p, pd, h) {
@@ -315,23 +315,33 @@ async function fillPlayer(lv, p, pd, h) {
   if (lv.alive()) lv.push();
 }
 
-async function buildMatch(reg, auth, h, id) {
+// agent shown for one player. in agent select it changes as people pick, and stays marked until they lock in
+function agentOf(p, pre) {
+  const a = agents[p.CharacterID?.toLowerCase()];
+  if (!pre) return a || { name: 'Unknown', icon: null };
+  if (!a) return { name: 'Picking agent', icon: null };
+  return p.CharacterSelectionState === 'locked' ? a : { name: `${a.name} (picking)`, icon: a.icon };
+}
+
+// pre = true builds the agent select lobby (your team only), otherwise the live match
+async function buildMatch(reg, auth, h, id, pre = false) {
   const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
   const pd = `https://pd.${reg.shard}.a.pvp.net`;
-  const m = await request(`${glz}/core-game/v1/matches/${id}`, { headers: h });
-  if (m.status !== 200 || !Array.isArray(m.json?.Players)) throw new Error(`match lookup failed (${m.status})`);
-  const me = m.json.Players.find((p) => p.Subject === auth.puuid);
+  const m = await request(`${glz}/${pre ? 'pregame' : 'core-game'}/v1/matches/${id}`, { headers: h });
+  const list = pre ? m.json?.AllyTeam?.Players : m.json?.Players;
+  if (m.status !== 200 || !Array.isArray(list)) throw new Error(`match lookup failed (${m.status})`);
+  const me = list.find((p) => p.Subject === auth.puuid);
   if (!me) throw new Error('you are not in this match');
-  const players = m.json.Players.map((p) => ({
+  const players = list.map((p) => ({
     puuid: p.Subject,
-    ally: p.TeamID === me.TeamID,
+    ally: pre || p.TeamID === me.TeamID,
     self: p.Subject === auth.puuid,
     hidden: !!p.PlayerIdentity?.Incognito,
-    agent: agents[p.CharacterID?.toLowerCase()] || { name: 'Unknown', icon: null },
+    agent: agentOf(p, pre),
     name: null, rank: null, peak: null, stats: null, rr: null, act: null, loading: true, failed: false,
   }));
   const mp = maps[String(m.json.MapID || '').toLowerCase()];
-  const info = { map: mp?.name || '', art: mp?.art || null, queue: queueName(m.json.MatchmakingData?.QueueID) };
+  const info = { map: mp?.name || '', art: mp?.art || null, queue: queueName(pre ? m.json.QueueID : m.json.MatchmakingData?.QueueID), pregame: pre };
   // Names: only for players who are NOT hidden. Hidden players are never looked up. Names are optional: a failure here does not stop the match.
   const ids = players.filter((p) => p.self || !p.hidden).map((p) => p.puuid);
   if (ids.length) {
@@ -343,7 +353,7 @@ async function buildMatch(reg, auth, h, id) {
       }
     } catch (e) { console.error('name lookup failed', e.message); }
   }
-  const lv = { id, pd, info, players, lastRetry: Date.now(), push: pushLive };
+  const lv = { id, pre, pd, info, players, lastRetry: Date.now(), push: pushLive };
   lv.alive = () => live === lv;
   live = lv;
   matchId = id;                                      // only set once the match really loaded, so a failed attempt is retried on the next poll
@@ -351,11 +361,43 @@ async function buildMatch(reg, auth, h, id) {
   players.forEach((p) => fillPlayer(live, p, pd, h)); // rank + stats fill in the background; polling keeps running
 }
 
+// retry players whose rank / stats lookup failed (rate limit), at most every 20s
+function retryFailed(h) {
+  const bad = live ? live.players.filter((p) => p.failed && !p.loading) : [];
+  if (bad.length && Date.now() - live.lastRetry > 20000) { live.lastRetry = Date.now(); bad.forEach((p) => fillPlayer(live, p, live.pd, h)); }
+}
+
+// agent select. returns false when you are not in one
+async function updatePregame(reg, auth, h) {
+  const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
+  const pr = await request(`${glz}/pregame/v1/players/${auth.puuid}`, { headers: h });
+  if (pr.status !== 200 || !pr.json?.MatchID) {
+    return !!(live && live.pre && pr.status !== 404);           // temporary errors keep agent select on screen
+  }
+  const id = pr.json.MatchID;
+  if (id !== matchId || !live?.pre) {
+    party = null;
+    await buildMatch(reg, auth, h, id, true);
+    return true;
+  }
+  // same agent select: only the picks change
+  const lv = live, m = await request(`${glz}/pregame/v1/matches/${id}`, { headers: h });
+  if (live !== lv) return true;
+  let changed = false;
+  for (const x of m.json?.AllyTeam?.Players || []) {
+    const p = lv.players.find((y) => y.puuid === x.Subject), agent = agentOf(x, true);
+    if (p && p.agent.name !== agent.name) { p.agent = agent; changed = true; }
+  }
+  if (changed) pushLive();
+  retryFailed(h);
+  return true;
+}
+
 /* ---------- home screen: your party ---------- */
 let party = null;                                    // { players, queue, state, size, push, alive }
 function pushHome() {
   const s = { status: 'idle', msg: 'No live match. Players appear once the game starts.' };
-  if (party) s.party = { queue: party.queue, state: party.state, players: party.players.map((p) => ({ ...p })) };
+  if (party) s.party = { queue: party.queue, state: party.state, since: party.since, players: party.players.map((p) => ({ ...p })) };
   if (JSON.stringify(s) !== JSON.stringify(current)) push(s);   // only redraw when something changed
 }
 async function updateHome(reg, auth, h) {
@@ -375,6 +417,7 @@ async function updateHome(reg, auth, h) {
   const lv = party;
   lv.queue = queueName(data.MatchmakingData?.QueueID);
   lv.state = data.State === 'MATCHMAKING' ? 'In queue' : 'In lobby';
+  lv.since = data.State === 'MATCHMAKING' ? Date.parse(data.QueueEntryTime) || 0 : 0;   // for the queue timer
   // members who were already there keep their loaded rank and stats
   lv.players = data.Members.map((m) => {
     const p = lv.players.find((x) => x.puuid === m.Subject) || { puuid: m.Subject, ally: true, self: m.Subject === auth.puuid, hidden: false, name: null, rank: null, peak: null, stats: null, rr: null, act: null, loading: false, failed: false };
@@ -409,18 +452,15 @@ async function poll() {
     if (!reg) return push({ status: 'waiting', msg: 'Waiting for VALORANT to finish launching.' });
     const h = await riotHeaders(auth);
     const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
-    // Only the core-game (live match) endpoint is used. Pre-game is intentionally never called.
+    // live match first, then agent select, then the party screen
     const pr = await request(`${glz}/core-game/v1/players/${auth.puuid}`, { headers: h });
     if (pr.status !== 200 || !pr.json?.MatchID) {
+      if (await updatePregame(reg, auth, h)) return;
       matchId = null; live = null;
       return await updateHome(reg, auth, h);
     }
-    if (pr.json.MatchID === matchId) {
-      // same match: retry players whose rank / stats lookup failed (rate limit), at most every 20s
-      const bad = live ? live.players.filter((p) => p.failed && !p.loading) : [];
-      if (bad.length && Date.now() - live.lastRetry > 20000) { live.lastRetry = Date.now(); bad.forEach((p) => fillPlayer(live, p, live.pd, h)); }
-      return;
-    }
+    // agent select can have the same id as the match it turns into, so check which one is on screen too
+    if (pr.json.MatchID === matchId && !live?.pre) return retryFailed(h);
     party = null;
     await buildMatch(reg, auth, h, pr.json.MatchID);
     if (settings.autoShow && win && !win.isDestroyed() && !win.isVisible()) win.showInactive();
@@ -579,7 +619,7 @@ function createWindow() {
     try { if (new URL(params.src).origin !== siteOrigin()) e.preventDefault(); } catch { e.preventDefault(); }
   });
   win.once('ready-to-show', () => { win.show(); applySettings(); });
-  win.loadFile('index.html');
+  win.loadFile('appindex.html');
   let t; const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isMinimized()) { settings.bounds = win.getBounds(); saveSettings(); } }, 500); };
   win.on('resize', keep); win.on('move', keep);
   win.on('close', (e) => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } });
