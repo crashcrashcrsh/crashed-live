@@ -93,6 +93,7 @@ async function loadAssets() {
     clientVersion = v.json.data.riotClientVersion;
   } catch (e) { console.error('asset load failed', e.message); }
   if (!skinIdx.size) await loadSkins();
+  if (!buddyIdx.size) await loadCosmetics();
 }
 
 /* ---------- weapon skins (for match loadouts) ---------- */
@@ -113,6 +114,26 @@ async function loadSkins() {
       }
     }
   } catch (e) { console.error('skin load failed', e.message); }
+}
+
+// buddies (gun charms), sprays + flex (the expression wheel), player cards and titles: for the full loadout view.
+// valorant-api.com is the same source as the skins. Every id (a buddy and each of its levels, a spray and its levels) points at one icon.
+const buddyIdx = new Map(), exprIdx = new Map(), cardIdx = new Map(), titleIdx = new Map();
+async function loadCosmetics() {
+  const get = async (n) => { try { return (await request('https://valorant-api.com/v1/' + n)).json?.data || []; } catch (e) { console.error('cosmetics failed', n, e.message); return []; } };
+  const [buddies, sprays, flex, cards, titles] = await Promise.all(['buddies', 'sprays', 'flex', 'playercards', 'playertitles'].map(get));
+  for (const b of buddies) {
+    buddyIdx.set(b.uuid.toLowerCase(), b.displayIcon || b.levels?.[0]?.displayIcon || null);
+    for (const lv of b.levels || []) buddyIdx.set(lv.uuid.toLowerCase(), lv.displayIcon || b.displayIcon || null);
+  }
+  for (const s of sprays) {
+    const ic = s.fullTransparentIcon || s.displayIcon || s.levels?.[0]?.displayIcon || null;
+    exprIdx.set(s.uuid.toLowerCase(), ic);
+    for (const lv of s.levels || []) exprIdx.set(lv.uuid.toLowerCase(), lv.displayIcon || ic);
+  }
+  for (const f of flex) exprIdx.set(f.uuid.toLowerCase(), f.displayIcon || null);
+  for (const c of cards) cardIdx.set(c.uuid.toLowerCase(), c.largeArt || c.wideArt || c.displayIcon || null);
+  for (const t of titles) if (t.titleText) titleIdx.set(t.uuid.toLowerCase(), t.titleText);
 }
 
 /* ---------- local Riot Client ---------- */
@@ -348,7 +369,15 @@ function agentOf(p, pre) {
 // https://valapidocs.techchrism.me/endpoint/current-game-loadouts . Same endpoint VALORANT rank yoinker uses. Each loadout is keyed by weapon id,
 // and every weapon has "sockets"; the skin sockets below hold the skin, skin level and chroma ids, which are looked up in valorant-api.com (loadSkins).
 // Read only. Streamer mode players are included, like in vRY.
-const SOCKET = { skin: 'bcef87d6-209b-46c6-8b19-fbe40bd95abc', level: 'e7c63390-eda7-46e0-bb7a-a6abdacd2433', chroma: '3ad1b2b2-acdb-4524-852f-954a76ddae0a' };
+const SOCKET = { skin: 'bcef87d6-209b-46c6-8b19-fbe40bd95abc', level: 'e7c63390-eda7-46e0-bb7a-a6abdacd2433', chroma: '3ad1b2b2-acdb-4524-852f-954a76ddae0a', charm: '77258665-71d1-4623-bc72-44db9bd5b3b3', charmLevel: 'dd3bf334-87f3-40bd-b043-682a57a8dc3a' };
+// expression wheel order: pre-round, mid-round, post-round spray, then the flex
+const SPRAY_ORDER = ['0814b2fe-4512-60a4-5288-1fbdcec6ca48', '04af080a-4071-487b-61c0-5b9c0cfaac74', '5863985e-43ac-b05d-cb2d-139e72970014', '7cdc908e-4f69-9140-a604-899bd879eed1'];
+function readSprays(lo) {
+  let sel = (lo.Expressions?.AESSelections || []).map((x) => ({ s: x.SocketID, a: x.AssetID }));
+  if (!sel.some((x) => exprIdx.get(String(x.a || '').toLowerCase()))) sel = (lo.Sprays?.SpraySelections || []).map((x) => ({ s: x.SocketID, a: x.SprayID }));   // older shape
+  const rank = (s) => { const i = SPRAY_ORDER.indexOf(String(s || '').toLowerCase()); return i < 0 ? 9 : i; };
+  return sel.sort((a, b) => rank(a.s) - rank(b.s)).slice(0, 4).map((x) => exprIdx.get(String(x.a || '').toLowerCase()) || null);
+}
 function readLoadout(items) {
   const out = [];
   for (const [wid, it] of Object.entries(items || {})) {
@@ -358,12 +387,14 @@ function readLoadout(items) {
     const id = (k) => String(sk[SOCKET[k]]?.Item?.ID || '').toLowerCase();
     const skin = skinIdx.get(id('skin')) || skinIdx.get(id('level'));
     const look = skinIdx.get(id('chroma')) || skin;                    // chroma icon first, so colour variants show the right colour
-    out.push({ weapon: wname, skin: skin ? skin.n : 'Unknown skin', icon: look ? look.i : null, std: skin ? skin.std : true });
+    const buddy = buddyIdx.get(id('charmLevel')) || buddyIdx.get(id('charm')) || null;
+    out.push({ weapon: wname, skin: skin ? skin.n : 'Unknown skin', icon: look ? look.i : null, std: skin ? skin.std : true, buddy });
   }
   return out;
 }
 async function fillLoadouts(lv, glz, h, id, pre) {
   if (!skinIdx.size) await loadSkins();
+  if (!buddyIdx.size) await loadCosmetics();
   const tries = pre ? 10 : 4;                                            // agent select: the loadouts can take a moment to be valid
   for (let i = 0; i < tries && lv.alive(); i++) {
     try {
@@ -373,7 +404,7 @@ async function fillLoadouts(lv, glz, h, id, pre) {
         for (const l of list) {
           const lo = l.Loadout || l;                                     // core-game wraps each one as { CharacterID, Loadout }
           const p = lv.players.find((x) => x.puuid === lo.Subject);
-          if (p) p.loadout = readLoadout(lo.Items);
+          if (p) { p.loadout = readLoadout(lo.Items); p.sprays = readSprays(lo); }
         }
         if (lv.alive()) lv.push();
         return;
@@ -384,7 +415,13 @@ async function fillLoadouts(lv, glz, h, id, pre) {
 }
 
 // pre = true builds the agent select lobby (your team only), otherwise the live match
+// player card, title and account level from the match's PlayerIdentity. The level stays out when the player hides it
+function identityOf(pi) {
+  if (!pi) return null;
+  return { card: cardIdx.get(String(pi.PlayerCardID || '').toLowerCase()) || null, title: titleIdx.get(String(pi.PlayerTitleID || '').toLowerCase()) || '', level: pi.HideAccountLevel ? null : (Number.isFinite(pi.AccountLevel) ? pi.AccountLevel : null) };
+}
 async function buildMatch(reg, auth, h, id, pre = false) {
+  if (!cardIdx.size) await loadCosmetics();
   const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
   const pd = `https://pd.${reg.shard}.a.pvp.net`;
   const m = await request(`${glz}/${pre ? 'pregame' : 'core-game'}/v1/matches/${id}`, { headers: h });
@@ -397,6 +434,7 @@ async function buildMatch(reg, auth, h, id, pre = false) {
     ally: pre || p.TeamID === me.TeamID,
     self: p.Subject === auth.puuid,
     hidden: !!p.PlayerIdentity?.Incognito,
+    identity: identityOf(p.PlayerIdentity),
     agent: agentOf(p, pre),
     name: null, rank: null, peak: null, stats: null, rr: null, act: null, loading: true, failed: false,
   }));
@@ -545,7 +583,8 @@ function livePayload() {
       rank: p.rank ? { tier: p.rank.tier, name: p.rank.name } : null,
       peak: p.peak ? { tier: p.peak.tier, name: p.peak.name, act: p.peak.act } : null,
       rr: p.rr, last: p.last, act: p.act,
-      loadout: p.loadout ? p.loadout.map((x) => ({ weapon: x.weapon, skin: x.skin, icon: x.icon, std: !!x.std })) : null,
+      loadout: p.loadout ? p.loadout.map((x) => ({ weapon: x.weapon, skin: x.skin, icon: x.icon, std: !!x.std, buddy: x.buddy || null })) : null,
+      identity: p.identity || null, sprays: p.sprays || null,
       stats: p.stats ? { kd: p.stats.kd, hs: p.stats.hs, acs: p.stats.acs, adr: p.stats.adr, form: p.stats.form, n: p.stats.n, scope: p.stats.scope } : null,
     })),
   };

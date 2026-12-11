@@ -240,6 +240,58 @@
   }
   @media (prefers-reduced-motion: reduce) { .pc { transition: none; } .pc:hover { transform: none; } }
   @media (prefers-reduced-motion: reduce) { .qbar.queue .qdot { animation: none; } }
+  /* ---------- full loadout view (VRY style) ---------- */
+  #lv { position: fixed; inset: var(--lv-top, 0px) 0 0 0; z-index: 25; overflow: auto; padding: 14px; background: radial-gradient(1100px 560px at 88% -12%, rgba(255,70,85,.11), transparent 60%), radial-gradient(900px 520px at -5% 112%, rgba(184,138,201,.10), transparent 60%), #07070a; }
+  #lv[hidden] { display: none; }
+  .lv-in { min-height: 100%; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 16px 20px 20px; }
+  .lv-grid { --lvh: clamp(62px, calc((100vh - 250px) / 6.6), 116px); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(250px, 285px); gap: 6px 18px; align-items: start; }
+  .lv-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .lv-col h3 { text-align: center; font-size: 12.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #fff; margin: 2px 0 3px; }
+  .lv-col h3:not(:first-child) { margin-top: 22px; }
+  .lv-w { position: relative; height: var(--lvh); display: flex; flex-direction: column; justify-content: flex-end; padding: 6px 10px 7px; border: 1px solid rgba(255,255,255,.09); border-radius: 7px; overflow: hidden; background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.014)); }
+  .lv-w:not(.std) { border-color: color-mix(in srgb, var(--accent) 42%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 11%, transparent), rgba(255,255,255,.014)); }
+  .lv-wi { position: absolute; left: 50%; top: 7px; height: calc(100% - 36px); max-width: 76%; transform: translateX(-50%); object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,.45)); }
+  .lv-w.std .lv-wi { opacity: .82; }
+  .lv-wt { position: relative; min-width: 0; line-height: 1.25; }
+  .lv-wt small { display: block; font-size: 9.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8e9ab4; }
+  .lv-wt b { display: block; font-size: 11.5px; font-weight: 800; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .lv-w.std .lv-wt b { color: #d3d7e0; font-weight: 700; }
+  .lv-bd { position: absolute; right: 9px; top: 50%; width: clamp(22px, 4.4vh, 34px); height: clamp(22px, 4.4vh, 34px); transform: translateY(-50%); object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+  .lv-side { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-width: 0; }
+  .lv-top { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .lv-chip { flex: 1 1 auto; justify-content: flex-start; display: flex; align-items: center; gap: 7px; min-width: 0; height: 30px; padding: 0 12px 0 4px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(255,255,255,.04); font-size: 11px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+  .lv-chip img { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.08); flex: none; }
+  .lv-chip em { font-style: normal; font-weight: 800; flex: none; }
+  .lv-chip em.ally { color: #56b4ff; } .lv-chip em.enemy { color: var(--loss); } .lv-chip em.self { color: var(--accent); }
+  .lv-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lv-btn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; font: inherit; font-size: 15px; font-weight: 800; line-height: 1; color: var(--text-secondary); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; cursor: pointer; }
+  .lv-btn:hover { color: #fff; border-color: rgba(255,255,255,.3); }
+  .lv-btn.x { color: #f0c75a; border-color: rgba(240,199,90,.45); }
+  .lv-h { text-align: center; font-size: clamp(20px, 3.4vh, 28px); font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #fff; margin-top: 4px; }
+  .lv-card { position: relative; width: 100%; max-width: 250px; margin: 0 auto; aspect-ratio: 452 / 760; overflow: hidden; background: #111 center top / cover no-repeat; clip-path: polygon(0 0, 100% 0, 100% 91%, 50% 100%, 0 91%); }
+  .lv-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 58%, rgba(7,7,10,.92) 86%); }
+  .lv-lvl { position: absolute; left: 6px; top: 6px; z-index: 1; padding: 1px 7px; border-radius: 3px; background: rgba(0,0,0,.78); font-size: 10px; font-weight: 800; }
+  .lv-nm { position: absolute; z-index: 1; left: 0; right: 0; bottom: 17%; padding: 5px 6px; text-align: center; background: #efc65a; color: #17120a; font-size: 12px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lv-ti { position: absolute; z-index: 1; left: 0; right: 0; bottom: 8.5%; text-align: center; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+  .lv-wheel { position: relative; width: min(190px, 100%); aspect-ratio: 1; margin: 2px auto 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: radial-gradient(circle, rgba(255,255,255,.03), transparent 70%); }
+  .lv-wheel::before, .lv-wheel::after { content: ''; position: absolute; left: 50%; top: 50%; width: 100%; height: 1px; background: rgba(255,255,255,.2); transform: translate(-50%, -50%) rotate(45deg); }
+  .lv-wheel::after { transform: translate(-50%, -50%) rotate(-45deg); }
+  .lv-hub { position: absolute; z-index: 1; left: 50%; top: 50%; width: 38%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: #0a0a0d; }
+  .lv-s { position: absolute; z-index: 2; width: 26%; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; background: #101014; }
+  .lv-s img { width: 86%; height: 86%; object-fit: contain; }
+  .lv-s.t { left: 37%; top: 6%; } .lv-s.r { right: 4%; top: 37%; } .lv-s.b { left: 37%; bottom: 6%; } .lv-s.l { left: 4%; top: 37%; }
+  .lv-none { grid-column: 1 / -1; text-align: center; color: var(--text-muted); font-size: 13px; padding: 12vh 0; }
+  @media (max-width: 1180px) {
+    .lv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); --lvh: 84px; }
+    .lv-side { grid-column: 1 / -1; grid-row: 1; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-start; margin-bottom: 8px; }
+    .lv-side > .lv-top { flex: 1 1 100%; }
+    .lv-side > .lv-blk { width: 230px; }
+    .lv-h { font-size: 18px; white-space: nowrap; }
+  }
+  @media (max-width: 620px) { .lv-grid { grid-template-columns: minmax(0, 1fr); } }
+  :root { --lv-top: 40px; }
+  .lmore { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--text-muted); white-space: nowrap; }
+  .lo:hover .lmore { color: var(--text-primary); }
 </style>
 </head>
 <body>
@@ -294,6 +346,7 @@
 </section>
 <section id="upd" hidden aria-label="Updates"><div class="wrap" id="updbody"></div></section>
 <footer>unofficial · not affiliated with riot games</footer>
+<div id="lv" hidden role="dialog" aria-label="Full loadout"></div>
 <script>
 const app = document.getElementById('app');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -310,7 +363,6 @@ function stat(label, value, cls) { const s = el('div', 'stat'); s.append(el('sma
 // Phantom, Vandal and Sheriff under the player (like vRY). click = the whole loadout. open ones are remembered across redraws
 const LO_MAIN = ['Phantom', 'Vandal', 'Sheriff'];
 const LO_ORDER = ['Classic', 'Shorty', 'Frenzy', 'Ghost', 'Sheriff', 'Stinger', 'Spectre', 'Bucky', 'Judge', 'Bulldog', 'Guardian', 'Phantom', 'Vandal', 'Marshal', 'Outlaw', 'Operator', 'Ares', 'Odin', 'Bandit', 'Melee'];
-const LO_OPEN = new Set();
 const loOrder = (g) => { const i = LO_ORDER.indexOf(g.weapon); return i < 0 ? 99 : i; };
 function skinCell(g) {
   const c = el('div', 'lc' + (g.std ? ' std' : ''));
@@ -321,14 +373,80 @@ function skinCell(g) {
 function loadoutBar(p) {
   const L = p.loadout;
   if (!SET.showLoadouts || !L || !L.length) return null;
-  const open = LO_OPEN.has(p.puuid), box = el('div', 'lo'), main = el('div', 'lmain');
-  box.title = open ? 'Click to hide the full loadout' : 'Click for the full loadout';
+  const box = el('div', 'lo'), main = el('div', 'lmain');
+  box.title = 'Click for the full loadout';
   LO_MAIN.forEach((w) => { const g = L.find((x) => x.weapon === w); if (g) main.append(skinCell(g)); });
+  main.append(el('span', 'lmore', 'Full loadout ›'));
   box.append(main);
-  if (open) { const all = el('div', 'lall'); L.slice().sort((a, b) => loOrder(a) - loOrder(b)).forEach((g) => all.append(skinCell(g))); box.append(all); }
-  box.addEventListener('click', () => { if (!LO_OPEN.delete(p.puuid)) LO_OPEN.add(p.puuid); render(LAST); });
+  box.addEventListener('click', () => lvOpen(p));
   return box;
 }
+
+const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Array.isArray(s.players)) return []; return s.players.filter((p) => !p.ally).concat(s.players.filter((p) => p.ally)); };
+  /* ---------- full loadout view (VRY style) ---------- */
+  // opens when you click a player's skins. every weapon, buddy, player card and expression, laid out like VALORANT rank yoinker.
+  const LV_GROUPS = [
+    [['Sidearms', ['Classic', 'Shorty', 'Frenzy', 'Ghost', 'Bandit', 'Sheriff']]],
+    [['SMGs', ['Stinger', 'Spectre']], ['Shotguns', ['Bucky', 'Judge']]],
+    [['Rifles', ['Bulldog', 'Guardian', 'Warden', 'Phantom', 'Vandal']], ['Melee', ['Melee']]],
+    [['Sniper Rifles', ['Marshal', 'Outlaw', 'Operator']], ['Machine Guns', ['Ares', 'Odin']]],
+  ];
+  const lvOk = (u) => typeof u === 'string' && u.startsWith('https://media.valorant-api.com/');
+  const lvImg = (src, cls, alt) => { const i = el('img', cls); i.alt = alt || ''; i.decoding = 'async'; i.referrerPolicy = 'no-referrer'; i.src = src; i.onerror = () => { i.style.visibility = 'hidden'; }; return i; };
+  let LV_OPEN = null;                                              // puuid of the player whose loadout is open
+  function lvCard(g) {
+    const c = el('div', 'lv-w' + (g.std ? ' std' : ''));
+    if (lvOk(g.icon)) c.append(lvImg(g.icon, 'lv-wi', g.skin));
+    const t = el('div', 'lv-wt'); t.append(el('small', '', g.weapon), el('b', '', g.skin || 'Unknown skin')); c.title = (g.skin || '') + (g.buddy ? ' + buddy' : ''); c.append(t);
+    if (lvOk(g.buddy)) c.append(lvImg(g.buddy, 'lv-bd', 'Buddy'));
+    return c;
+  }
+  function lvList() { const L = LV_PLAYERS(); return L.filter((p) => Array.isArray(p.loadout) && p.loadout.length); }
+  function lvDraw() {
+    const root = document.getElementById('lv'); if (!root) return;
+    const list = lvList(), idx = list.findIndex((p) => (p.puuid || p.agent.name) === LV_OPEN), p = idx < 0 ? null : list[idx];
+    if (!p) { LV_OPEN = null; root.hidden = true; root.replaceChildren(); return; }
+    root.hidden = false;
+    const scroll = root.scrollTop, L = p.loadout, used = new Set(), grid = el('div', 'lv-grid');
+    const byW = (w) => L.find((g) => g.weapon === w);
+    LV_GROUPS.forEach((col, ci) => {
+      const c = el('div', 'lv-col');
+      const groups = col.map(([title, ws]) => [title, ws.map(byW).filter(Boolean)]);
+      groups.forEach(([, gs]) => gs.forEach((g) => used.add(g)));
+      if (ci === LV_GROUPS.length - 1) { const rest = L.filter((g) => !used.has(g)); if (rest.length) groups.push(['Other', rest]); }   // a weapon added after this was written still shows up
+      groups.forEach(([title, gs]) => { if (!gs.length) return; c.append(el('h3', '', title)); gs.forEach((g) => c.append(lvCard(g))); });
+      grid.append(c);
+    });
+    // right column: who this is, their player card and expressions
+    const side = el('div', 'lv-side'), top = el('div', 'lv-top');
+    const prev = el('button', 'lv-btn', '‹'), next = el('button', 'lv-btn', '›'), x = el('button', 'lv-btn x', '✕');
+    prev.title = 'Previous player (left arrow)'; next.title = 'Next player (right arrow)'; x.title = 'Close (Esc)'; x.setAttribute('aria-label', 'Close loadout');
+    const go = (d) => { const q = list[(idx + d + list.length) % list.length]; LV_OPEN = q.puuid || q.agent.name; lvDraw(); };
+    prev.addEventListener('click', () => go(-1)); next.addEventListener('click', () => go(1)); x.addEventListener('click', lvClose);
+    prev.disabled = next.disabled = list.length < 2;
+    const chip = el('div', 'lv-chip'), shown = p.name && (!p.hidden || p.self);
+    if (p.agent && lvOk(p.agent.icon)) chip.append(lvImg(p.agent.icon, '', p.agent.name));
+    chip.append(el('em', p.self ? 'self' : p.ally ? 'ally' : 'enemy', p.self ? 'You' : p.ally ? 'Ally' : 'Enemy'), el('span', '', shown ? p.name.split('#')[0] : (p.agent && p.agent.name) || 'Player'));
+    top.append(prev, next, chip, x); side.append(top);
+    const id = p.identity || {}, cb = el('div', 'lv-blk'); cb.append(el('div', 'lv-h', 'Player card'));
+    const card = el('div', 'lv-card'); if (lvOk(id.card)) card.style.backgroundImage = `url("${id.card}")`;
+    if (id.level != null) card.append(el('span', 'lv-lvl', 'Level ' + id.level));
+    card.append(el('div', 'lv-nm', shown ? p.name : (p.agent && p.agent.name) || 'Player')); if (id.title) card.append(el('div', 'lv-ti', id.title));
+    cb.append(card); side.append(cb);
+    const wb = el('div', 'lv-blk'); wb.append(el('div', 'lv-h', 'Expressions'));
+    const wh = el('div', 'lv-wheel'); wh.append(el('i', 'lv-hub'));
+    ['t', 'r', 'b', 'l'].forEach((pos, i) => { const s = el('div', 'lv-s ' + pos), u = p.sprays && p.sprays[i]; if (lvOk(u)) s.append(lvImg(u, '', 'Expression')); wh.append(s); });
+    wb.append(wh); side.append(wb);
+    grid.append(side);
+    const inn = el('div', 'lv-in'); inn.append(grid); root.replaceChildren(inn); root.scrollTop = scroll;
+  }
+  function lvOpen(p) { LV_OPEN = p.puuid || (p.agent && p.agent.name); lvDraw(); const c = document.querySelector('#lv .lv-btn.x'); if (c) c.focus(); }
+  function lvClose() { LV_OPEN = null; lvDraw(); }
+  document.addEventListener('keydown', (e) => {
+    if (!LV_OPEN) return;
+    if (e.key === 'Escape') { lvClose(); e.stopImmediatePropagation(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = document.querySelectorAll('#lv .lv-top .lv-btn'); if (b.length > 2) b[e.key === 'ArrowLeft' ? 0 : 1].click(); }
+  }, true);
 
 function row(p) {
   const tier = p.rank ? p.rank.tier : 0, col = tier >= 3 ? rankColor(p.rank.name) : '#6a6a6a';
@@ -532,7 +650,7 @@ function setStatus(s) {
 }
 
 function render(s) {
-  LAST = s; setStatus(s);
+  LAST = s; setStatus(s); setTimeout(lvDraw, 0);   // keeps an open full-loadout view in step with new data
   app.replaceChildren();
   if (s.status === 'idle' && s.party) { app.append(lobby(s.party)); return; }
   if (s.status !== 'match') {
