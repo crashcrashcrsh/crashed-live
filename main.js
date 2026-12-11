@@ -619,7 +619,7 @@ function createWindow() {
     try { if (new URL(params.src).origin !== siteOrigin()) e.preventDefault(); } catch { e.preventDefault(); }
   });
   win.once('ready-to-show', () => { win.show(); applySettings(); });
-  win.loadFile('appindex.html');
+  win.loadFile('index.html');
   let t; const keep = () => { clearTimeout(t); t = setTimeout(() => { if (!win.isDestroyed() && !win.isMinimized()) { settings.bounds = win.getBounds(); saveSettings(); } }, 500); };
   win.on('resize', keep); win.on('move', keep);
   win.on('close', (e) => { if (!quitting && settings.closeToTray) { e.preventDefault(); win.hide(); } });
