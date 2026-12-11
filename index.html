@@ -41,6 +41,7 @@
   .name i { font-style: normal; font-weight: 500; color: var(--text-muted); }
   .sub { display: flex; gap: 6px; align-items: center; font-size: 11px; font-weight: 500; color: var(--text-secondary); white-space: nowrap; overflow: hidden; }
   .games { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; }
+  .lvl { font-size: 9px; font-weight: 800; letter-spacing: .04em; color: var(--text-secondary); background: var(--surface-hover); border-radius: 4px; padding: 0 .35rem; flex: none; }
   .tag { font-size: 9px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; background: var(--surface-hover); border-radius: 4px; padding: 0 .35rem; }
   .tag.me { color: #120a16; background: var(--accent); }
   .rank, .peak { display: flex; align-items: center; gap: 7px; min-width: 0; white-space: nowrap; }
@@ -393,7 +394,7 @@ const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Ar
   ];
   const lvOk = (u) => typeof u === 'string' && u.startsWith('https://media.valorant-api.com/');
   const lvImg = (src, cls, alt) => { const i = el('img', cls); i.alt = alt || ''; i.decoding = 'async'; i.referrerPolicy = 'no-referrer'; i.src = src; i.onerror = () => { i.style.visibility = 'hidden'; }; return i; };
-  let LV_OPEN = null;                                              // puuid of the player whose loadout is open
+  let LV_OPEN = null, LV_SIG = '';                                 // LV_OPEN: puuid of the player whose loadout is open. LV_SIG: what is drawn now
   function lvCard(g) {
     const c = el('div', 'lv-w' + (g.std ? ' std' : ''));
     if (lvOk(g.icon)) c.append(lvImg(g.icon, 'lv-wi', g.skin));
@@ -405,8 +406,10 @@ const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Ar
   function lvDraw() {
     const root = document.getElementById('lv'); if (!root) return;
     const list = lvList(), idx = list.findIndex((p) => (p.puuid || p.agent.name) === LV_OPEN), p = idx < 0 ? null : list[idx];
-    if (!p) { LV_OPEN = null; root.hidden = true; root.replaceChildren(); return; }
-    root.hidden = false;
+    if (!p) { LV_OPEN = null; LV_SIG = ''; root.hidden = true; root.replaceChildren(); return; }
+    const sig = JSON.stringify([p.puuid, p.name, p.ally, p.hidden, p.loadout, p.sprays, p.identity, list.length]);
+    if (sig === LV_SIG && !root.hidden) return;                  // nothing changed for this player: leave the view alone
+    LV_SIG = sig; root.hidden = false;
     const scroll = root.scrollTop, L = p.loadout, used = new Set(), grid = el('div', 'lv-grid');
     const byW = (w) => L.find((g) => g.weapon === w);
     LV_GROUPS.forEach((col, ci) => {
@@ -421,7 +424,7 @@ const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Ar
     const side = el('div', 'lv-side'), top = el('div', 'lv-top');
     const prev = el('button', 'lv-btn', '‹'), next = el('button', 'lv-btn', '›'), x = el('button', 'lv-btn x', '✕');
     prev.title = 'Previous player (left arrow)'; next.title = 'Next player (right arrow)'; x.title = 'Close (Esc)'; x.setAttribute('aria-label', 'Close loadout');
-    const go = (d) => { const q = list[(idx + d + list.length) % list.length]; LV_OPEN = q.puuid || q.agent.name; lvDraw(); };
+    const go = (d) => { const q = list[(idx + d + list.length) % list.length]; LV_OPEN = q.puuid || q.agent.name; LV_SIG = ''; lvDraw(); };
     prev.addEventListener('click', () => go(-1)); next.addEventListener('click', () => go(1)); x.addEventListener('click', lvClose);
     prev.disabled = next.disabled = list.length < 2;
     const chip = el('div', 'lv-chip'), shown = p.name && (!p.hidden || p.self);
@@ -440,8 +443,8 @@ const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Ar
     grid.append(side);
     const inn = el('div', 'lv-in'); inn.append(grid); root.replaceChildren(inn); root.scrollTop = scroll;
   }
-  function lvOpen(p) { LV_OPEN = p.puuid || (p.agent && p.agent.name); lvDraw(); const c = document.querySelector('#lv .lv-btn.x'); if (c) c.focus(); }
-  function lvClose() { LV_OPEN = null; lvDraw(); }
+  function lvOpen(p) { LV_OPEN = p.puuid || (p.agent && p.agent.name); LV_SIG = ''; lvDraw(); const c = document.querySelector('#lv .lv-btn.x'); if (c) c.focus(); }
+  function lvClose() { LV_OPEN = null; LV_SIG = ''; lvDraw(); }
   document.addEventListener('keydown', (e) => {
     if (!LV_OPEN) return;
     if (e.key === 'Escape') { lvClose(); e.stopImmediatePropagation(); }
@@ -464,6 +467,7 @@ function row(p) {
   if (p.self) sub.append(el('span', 'tag me', 'you'));
   else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
   sub.append(el('span', '', showName || p.self ? p.agent.name : 'streamer mode'));
+  if (p.identity && p.identity.level != null) { const lv = el('span', 'lvl', 'LVL ' + p.identity.level); lv.title = 'Account level'; sub.append(lv); }
   if (s && s.n) {
     // how many games the stats cover
     const of = s.of && s.n < s.of ? fmt(s.n) + '/' + fmt(s.of) : fmt(s.n);
