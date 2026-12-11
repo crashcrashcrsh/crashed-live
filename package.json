@@ -20,13 +20,7 @@
   "build": {
     "appId": "com.crashed.live",
     "productName": "Crashed Live",
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "crashcrashcrsh",
-        "repo": "crashed-live"
-      }
-    ],
+    "publish": [{ "provider": "github", "owner": "crashcrashcrsh", "repo": "crashed-live" }],
     "copyright": "Unofficial. Not affiliated with Riot Games.",
     "directories": {
       "output": "dist"
