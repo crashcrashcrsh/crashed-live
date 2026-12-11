@@ -19,7 +19,7 @@ const PLATFORM = Buffer.from(JSON.stringify({
 
 let win, current = { status: 'waiting', msg: 'Open VALORANT to start.' };
 let region = null, matchId = null, busy = false, clientVersion = null;
-const agents = {}, maps = {}, mmrCache = new Map(), statsCache = new Map();
+const agents = {}, maps = {}, weapons = {}, skinIdx = new Map(), mmrCache = new Map(), statsCache = new Map();
 
 /* ---------- helpers ---------- */
 function request(url, { method = 'GET', headers = {}, body, insecure = false } = {}) {
@@ -92,6 +92,27 @@ async function loadAssets() {
     const v = await request('https://valorant-api.com/v1/version');
     clientVersion = v.json.data.riotClientVersion;
   } catch (e) { console.error('asset load failed', e.message); }
+  if (!skinIdx.size) await loadSkins();
+}
+
+/* ---------- weapon skins (for match loadouts) ---------- */
+// /v1/weapons returns every weapon with its skins, levels and chromas nested inside. Riot's loadout sockets can hold the skin id, the level id
+// or the chroma id depending on the item, so all three ids point at the same entry: { n: skin name, i: icon, std: default skin }.
+async function loadSkins() {
+  try {
+    const r = await request('https://valorant-api.com/v1/weapons');
+    for (const w of r.json.data) {
+      weapons[w.uuid.toLowerCase()] = w.displayName;
+      for (const sk of w.skins || []) {
+        const std = /^standard /i.test(sk.displayName) || /^random favorite/i.test(sk.displayName);
+        const base = sk.displayIcon || sk.levels?.[0]?.displayIcon || sk.chromas?.[0]?.fullRender || null;
+        skinIdx.set(sk.uuid.toLowerCase(), { n: sk.displayName, i: base, std });
+        for (const lv of sk.levels || []) skinIdx.set(lv.uuid.toLowerCase(), { n: sk.displayName, i: lv.displayIcon || base, std });
+        // a chroma (colour variant) gets its own icon, but keeps the skin's name
+        for (const ch of sk.chromas || []) skinIdx.set(ch.uuid.toLowerCase(), { n: sk.displayName, i: ch.displayIcon || ch.fullRender || base, std });
+      }
+    }
+  } catch (e) { console.error('skin load failed', e.message); }
 }
 
 /* ---------- local Riot Client ---------- */
@@ -323,6 +344,45 @@ function agentOf(p, pre) {
   return p.CharacterSelectionState === 'locked' ? a : { name: `${a.name} (picking)`, icon: a.icon };
 }
 
+// skins of everyone in the live match (core-game) or in your agent select (pregame): GET .../{core-game|pregame}/v1/matches/{id}/loadouts
+// https://valapidocs.techchrism.me/endpoint/current-game-loadouts . Same endpoint VALORANT rank yoinker uses. Each loadout is keyed by weapon id,
+// and every weapon has "sockets"; the skin sockets below hold the skin, skin level and chroma ids, which are looked up in valorant-api.com (loadSkins).
+// Read only. Streamer mode players are included, like in vRY.
+const SOCKET = { skin: 'bcef87d6-209b-46c6-8b19-fbe40bd95abc', level: 'e7c63390-eda7-46e0-bb7a-a6abdacd2433', chroma: '3ad1b2b2-acdb-4524-852f-954a76ddae0a' };
+function readLoadout(items) {
+  const out = [];
+  for (const [wid, it] of Object.entries(items || {})) {
+    const wname = weapons[wid.toLowerCase()];
+    if (!wname) continue;                                              // not a weapon we know (e.g. a new one before valorant-api has it)
+    const sk = it?.Sockets || {};
+    const id = (k) => String(sk[SOCKET[k]]?.Item?.ID || '').toLowerCase();
+    const skin = skinIdx.get(id('skin')) || skinIdx.get(id('level'));
+    const look = skinIdx.get(id('chroma')) || skin;                    // chroma icon first, so colour variants show the right colour
+    out.push({ weapon: wname, skin: skin ? skin.n : 'Unknown skin', icon: look ? look.i : null, std: skin ? skin.std : true });
+  }
+  return out;
+}
+async function fillLoadouts(lv, glz, h, id, pre) {
+  if (!skinIdx.size) await loadSkins();
+  const tries = pre ? 10 : 4;                                            // agent select: the loadouts can take a moment to be valid
+  for (let i = 0; i < tries && lv.alive(); i++) {
+    try {
+      const r = await request(`${glz}/${pre ? 'pregame' : 'core-game'}/v1/matches/${id}/loadouts`, { headers: h });
+      const list = r.json?.Loadouts;
+      if (r.status === 200 && Array.isArray(list) && list.length && r.json.LoadoutsValid !== false) {
+        for (const l of list) {
+          const lo = l.Loadout || l;                                     // core-game wraps each one as { CharacterID, Loadout }
+          const p = lv.players.find((x) => x.puuid === lo.Subject);
+          if (p) p.loadout = readLoadout(lo.Items);
+        }
+        if (lv.alive()) lv.push();
+        return;
+      }
+    } catch (e) { console.error('loadouts failed', e.message); }
+    await sleep(pre ? 3000 : 3000 * (i + 1));                           // not ready yet or rate limited: try again
+  }
+}
+
 // pre = true builds the agent select lobby (your team only), otherwise the live match
 async function buildMatch(reg, auth, h, id, pre = false) {
   const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
@@ -359,6 +419,7 @@ async function buildMatch(reg, auth, h, id, pre = false) {
   matchId = id;                                      // only set once the match really loaded, so a failed attempt is retried on the next poll
   pushLive();
   players.forEach((p) => fillPlayer(live, p, pd, h)); // rank + stats fill in the background; polling keeps running
+  fillLoadouts(lv, glz, h, id, pre);                   // skins, in the background
 }
 
 // retry players whose rank / stats lookup failed (rate limit), at most every 20s
@@ -476,7 +537,7 @@ let sendTimer = null, siteStatus = { ok: null, msg: '' };
 function livePayload() {
   const s = current || {}, reg = getRegion();
   return {
-    status: s.status || 'waiting', region: reg ? reg.region : '', info: s.info || null,
+    status: s.status || 'waiting', region: reg ? reg.region : '', info: s.info || null, weapon: settings.loadoutWeapon,
     players: (s.players || []).map((p) => ({
       puuid: p.puuid, ally: !!p.ally, self: !!p.self, hidden: !!p.hidden, failed: !!p.failed,
       agent: { name: p.agent?.name || '', icon: p.agent?.icon || null },
@@ -484,6 +545,7 @@ function livePayload() {
       rank: p.rank ? { tier: p.rank.tier, name: p.rank.name } : null,
       peak: p.peak ? { tier: p.peak.tier, name: p.peak.name, act: p.peak.act } : null,
       rr: p.rr, last: p.last, act: p.act,
+      loadout: p.loadout ? p.loadout.map((x) => ({ weapon: x.weapon, skin: x.skin, icon: x.icon, std: !!x.std })) : null,
       stats: p.stats ? { kd: p.stats.kd, hs: p.stats.hs, acs: p.stats.acs, adr: p.stats.adr, form: p.stats.form, n: p.stats.n, scope: p.stats.scope } : null,
     })),
   };
@@ -570,7 +632,7 @@ function openRelease(url) {   // only ever opens this repo's github.com pages
 }
 
 /* ---------- settings ---------- */
-const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', bounds: null };
+const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', showLoadouts: true, loadoutWeapon: 'Vandal', bounds: null };
 let settings = { ...DEFAULTS }, tray = null, quitting = false;
 const ICON = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -589,6 +651,7 @@ function patchSettings(patch) {
   if ('siteUrl' in patch) patch.siteUrl = String(patch.siteUrl || '').trim().slice(0, 200);
   if ('accessCode' in patch) patch.accessCode = String(patch.accessCode || '').slice(0, 100);
   if ('statsDepth' in patch && !(patch.statsDepth in DEPTHS)) delete patch.statsDepth;
+  if ('loadoutWeapon' in patch) patch.loadoutWeapon = String(patch.loadoutWeapon || 'Vandal').slice(0, 30);
   const depthChanged = 'statsDepth' in patch && patch.statsDepth !== settings.statsDepth;
   const regionChanged = 'region' in patch && patch.region !== settings.region;
   settings = { ...settings, ...patch };
