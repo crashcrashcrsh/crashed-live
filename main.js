@@ -537,7 +537,7 @@ let sendTimer = null, siteStatus = { ok: null, msg: '' };
 function livePayload() {
   const s = current || {}, reg = getRegion();
   return {
-    status: s.status || 'waiting', region: reg ? reg.region : '', info: s.info || null, weapon: settings.loadoutWeapon,
+    status: s.status || 'waiting', region: reg ? reg.region : '', info: s.info || null,
     players: (s.players || []).map((p) => ({
       puuid: p.puuid, ally: !!p.ally, self: !!p.self, hidden: !!p.hidden, failed: !!p.failed,
       agent: { name: p.agent?.name || '', icon: p.agent?.icon || null },
@@ -632,7 +632,7 @@ function openRelease(url) {   // only ever opens this repo's github.com pages
 }
 
 /* ---------- settings ---------- */
-const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', showLoadouts: true, loadoutWeapon: 'Vandal', bounds: null };
+const DEFAULTS = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', showLoadouts: true, bounds: null };
 let settings = { ...DEFAULTS }, tray = null, quitting = false;
 const ICON = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -651,7 +651,6 @@ function patchSettings(patch) {
   if ('siteUrl' in patch) patch.siteUrl = String(patch.siteUrl || '').trim().slice(0, 200);
   if ('accessCode' in patch) patch.accessCode = String(patch.accessCode || '').slice(0, 100);
   if ('statsDepth' in patch && !(patch.statsDepth in DEPTHS)) delete patch.statsDepth;
-  if ('loadoutWeapon' in patch) patch.loadoutWeapon = String(patch.loadoutWeapon || 'Vandal').slice(0, 30);
   const depthChanged = 'statsDepth' in patch && patch.statsDepth !== settings.statsDepth;
   const regionChanged = 'region' in patch && patch.region !== settings.region;
   settings = { ...settings, ...patch };

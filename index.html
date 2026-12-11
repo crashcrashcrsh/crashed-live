@@ -56,12 +56,16 @@
   .form { display: flex; gap: 3px; justify-content: center; }
   .form i { width: 7px; height: 16px; border-radius: 2px; background: #4a4a4a; }
   .form i.w { background: var(--win); } .form i.l { background: var(--loss); }
-  /* skin of the chosen weapon, under the player (in-game only) */
-  .lo { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 1px 0 0 46px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; }
-  .lo img { height: 22px; max-width: 84px; object-fit: contain; flex: none; }
-  .lo b { font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; }
-  .lo.std b { font-weight: 600; color: var(--text-muted); }
-  .lo small { color: var(--text-muted); font-size: 10.5px; }
+  /* skins under the player: Phantom, Vandal, Sheriff. click for the whole loadout */
+  .lo { grid-column: 1 / -1; padding: 2px 0 0 46px; min-width: 0; cursor: pointer; }
+  .lmain { display: flex; align-items: center; gap: 16px; overflow: hidden; }
+  .lall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .lc { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .lc img { height: 22px; max-width: 72px; object-fit: contain; flex: none; }
+  .lc > div { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  .lc small { font-size: 9.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+  .lc b { font-size: 11px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lc.std b { font-weight: 600; color: var(--text-muted); }
   .skel { height: 11px; width: 60px; border-radius: 6px; background: linear-gradient(90deg, var(--surface), var(--surface-hover), var(--surface)); background-size: 200% 100%; animation: sk 1.2s linear infinite; }
   @keyframes sk { to { background-position: -200% 0; } }
   footer { text-align: center; font-size: 11px; color: var(--text-muted); padding: 0 0 12px; }
@@ -267,9 +271,7 @@
       <div class="opt"><span>Hide my team<small>Show only the enemy team</small></span><button class="sw" data-k="hideAlly" role="switch"></button></div>
       <div class="opt"><span>Stats depth<small>Whole act reads more games in the background. Slower to finish, much more accurate</small></span>
         <select id="sd"><option value="quick">Last 5 games</option><option value="recent">Last 20 games</option><option value="act">Whole act</option></select></div>
-      <div class="opt"><span>Show skins<small>Weapon skin of every player, in agent select and in the match</small></span><button class="sw" data-k="showLoadouts" role="switch"></button></div>
-      <div class="opt"><span>Skin weapon<small>Which weapon's skin to show. Hover a skin to see them all</small></span>
-        <select id="lw"><option>Vandal</option><option>Phantom</option><option>Operator</option><option>Sheriff</option><option>Ghost</option><option>Classic</option><option>Spectre</option><option>Guardian</option><option>Bulldog</option><option>Marshal</option><option>Ares</option><option>Odin</option><option>Judge</option><option>Bucky</option><option>Frenzy</option><option>Stinger</option><option>Shorty</option><option>Outlaw</option><option>Bandit</option><option>Melee</option></select></div>
+      <div class="opt"><span>Show skins<small>Phantom, Vandal and Sheriff skins under every player. Click them for the full loadout</small></span><button class="sw" data-k="showLoadouts" role="switch"></button></div>
       <div class="opt"><span>Region<small>Auto reads it from VALORANT</small></span>
         <select id="rg"><option value="auto">Auto</option><option value="na">NA</option><option value="eu">EU</option><option value="ap">AP</option><option value="kr">KR</option><option value="latam">LATAM</option><option value="br">BR</option></select></div>
     </div></section>
@@ -305,19 +307,27 @@ const fmt = (n, d = 0, suf = '') => n == null || !isFinite(n) ? '-' : n.toLocale
 
 function stat(label, value, cls) { const s = el('div', 'stat'); s.append(el('small', '', label), el('b', cls || '', value)); return s; }
 
-// the chosen weapon's skin for one player. title = every non-default skin they have equipped
+// Phantom, Vandal and Sheriff under the player (like vRY). click = the whole loadout. open ones are remembered across redraws
+const LO_MAIN = ['Phantom', 'Vandal', 'Sheriff'];
+const LO_ORDER = ['Classic', 'Shorty', 'Frenzy', 'Ghost', 'Sheriff', 'Stinger', 'Spectre', 'Bucky', 'Judge', 'Bulldog', 'Guardian', 'Phantom', 'Vandal', 'Marshal', 'Outlaw', 'Operator', 'Ares', 'Odin', 'Bandit', 'Melee'];
+const LO_OPEN = new Set();
+const loOrder = (g) => { const i = LO_ORDER.indexOf(g.weapon); return i < 0 ? 99 : i; };
+function skinCell(g) {
+  const c = el('div', 'lc' + (g.std ? ' std' : ''));
+  if (g.icon && String(g.icon).startsWith('https://media.valorant-api.com/')) { const im = el('img'); im.src = g.icon; im.alt = ''; im.loading = 'lazy'; c.append(im); }
+  const t = el('div'); t.append(el('small', '', g.weapon), el('b', '', g.skin)); c.append(t);
+  return c;
+}
 function loadoutBar(p) {
   const L = p.loadout;
   if (!SET.showLoadouts || !L || !L.length) return null;
-  const g = L.find((x) => x.weapon === SET.loadoutWeapon);
-  if (!g) return null;
-  const bar = el('div', 'lo' + (g.std ? ' std' : ''));
-  if (g.icon && String(g.icon).startsWith('https://media.valorant-api.com/')) { const im = el('img'); im.src = g.icon; im.alt = ''; im.loading = 'lazy'; bar.append(im); }
-  bar.append(el('b', '', g.skin));
-  const custom = L.filter((x) => !x.std);
-  if (custom.length) bar.append(el('small', '', custom.length + (custom.length === 1 ? ' skin' : ' skins')));
-  bar.title = custom.length ? custom.map((x) => x.weapon + ': ' + x.skin).join('\n') : 'Default skins only';
-  return bar;
+  const open = LO_OPEN.has(p.puuid), box = el('div', 'lo'), main = el('div', 'lmain');
+  box.title = open ? 'Click to hide the full loadout' : 'Click for the full loadout';
+  LO_MAIN.forEach((w) => { const g = L.find((x) => x.weapon === w); if (g) main.append(skinCell(g)); });
+  box.append(main);
+  if (open) { const all = el('div', 'lall'); L.slice().sort((a, b) => loOrder(a) - loOrder(b)).forEach((g) => all.append(skinCell(g))); box.append(all); }
+  box.addEventListener('click', () => { if (!LO_OPEN.delete(p.puuid)) LO_OPEN.add(p.puuid); render(LAST); });
+  return box;
 }
 
 function row(p) {
@@ -393,7 +403,7 @@ function team(title, cls, list) {
 }
 
 
-let SET = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', showLoadouts: true, loadoutWeapon: 'Vandal' }, LAST = { status: 'waiting' };
+let SET = { alwaysOnTop: false, opacity: 1, startup: false, closeToTray: true, region: 'auto', hideAlly: false, autoShow: true, siteUrl: 'https://www.crashed.cc/track-123', sendLive: true, accessCode: '', statsDepth: 'act', showLoadouts: true }, LAST = { status: 'waiting' };
 const $ = (id) => document.getElementById(id);
 function applySet(s) {
   const siteChanged = SET.siteUrl !== s.siteUrl || SET.accessCode !== s.accessCode;
@@ -401,7 +411,7 @@ function applySet(s) {
   if (siteChanged && wv) { wv.remove(); wv = null; if (TAB === 'trk') loadTracker(); }
   document.querySelectorAll('.sw').forEach((b) => { const on = !!s[b.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('bPin').classList.toggle('on', !!s.alwaysOnTop);
-  $('op').value = Math.round(s.opacity * 100); $('opv').textContent = Math.round(s.opacity * 100) + '%'; $('rg').value = s.region; $('sd').value = s.statsDepth || 'act'; $('lw').value = s.loadoutWeapon || 'Vandal';
+  $('op').value = Math.round(s.opacity * 100); $('opv').textContent = Math.round(s.opacity * 100) + '%'; $('rg').value = s.region; $('sd').value = s.statsDepth || 'act';
   if (document.activeElement !== $('site')) $('site').value = s.siteUrl || '';
   if (document.activeElement !== $('acc')) $('acc').value = s.accessCode || '';
   render(LAST);
@@ -413,7 +423,6 @@ function showSite(s) { const t = $('siteStat'); t.textContent = s && s.msg ? s.m
 window.api.getSite().then(showSite); window.api.onSite(showSite);
 $('site').addEventListener('change', (e) => window.api.setSettings({ siteUrl: e.target.value }));
 $('sd').addEventListener('change', (e) => window.api.setSettings({ statsDepth: e.target.value }));
-$('lw').addEventListener('change', (e) => window.api.setSettings({ loadoutWeapon: e.target.value }));
 $('rg').addEventListener('change', (e) => window.api.setSettings({ region: e.target.value }));
 $('bPin').addEventListener('click', () => window.api.setSettings({ alwaysOnTop: !SET.alwaysOnTop }));
 function setPanel(open) { $('panel').classList.toggle('open', open); $('scrim').classList.toggle('open', open); $('bSet').classList.toggle('on', open); }
