@@ -394,6 +394,17 @@
   .row.has-lo { cursor: pointer; }
   .row.has-lo:hover { background-color: rgba(255,255,255,.045); }
 
+  /* ----- seen before ----- */
+  .tag.party { color: var(--win); background: color-mix(in srgb, var(--win) 16%, transparent); flex: none; }
+  .tag.seen { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); flex: none; }
+  .sb { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 6px 10px; }
+  .sb h2 { font-size: 12.5px; color: var(--accent); margin-bottom: 2px; }
+  .sb-row { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; padding: 4px 0; font-size: 11.5px; color: var(--text-secondary); }
+  .sb-row + .sb-row { border-top: 1px solid var(--border); }
+  .sb-row img { width: 22px; height: 22px; border-radius: 5px; }
+  .sb-row b { color: var(--text-primary); }
+  .sb-row em { font-style: normal; margin-left: auto; color: var(--text-muted); }
+
   /* short windows (small second monitor): shrink rows so a full 10 player match fits without scrolling */
   @media (max-height: 780px) {
     main { padding: 8px 10px; gap: 6px; }
@@ -578,12 +589,35 @@ const LV_PLAYERS = () => { const s = LAST; if (!s || s.status !== 'match' || !Ar
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const b = document.querySelectorAll('#lv .lv-top .lv-btn'); if (b.length > 2) b[e.key === 'ArrowLeft' ? 0 : 1].click(); }
   }, true);
 
+// "seen before": earlier games you shared with this player
+const ago = (t) => { if (!t) return ''; const m = Math.max(1, Math.floor((Date.now() - t) / 60000)); return m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
+const seenCount = (s) => [s.with ? 'with you ' + s.with + '×' : '', s.against ? 'against you ' + s.against + '×' : ''].filter(Boolean).join(', ') || s.n + '×';
+function seenLast(s) {
+  const l = s.last;
+  const side = l.ally === 1 ? 'on your team' : l.ally === 0 ? 'against you' : '';
+  const result = l.w == null ? '' : 'you ' + (l.w ? 'won' : 'lost') + (l.sc ? ' ' + l.sc[0] + '–' + l.sc[1] : '');
+  return ['last ' + (ago(l.t) || 'time'), [l.agent ? 'as ' + l.agent : '', side].filter(Boolean).join(' '), [l.map, l.queue].filter(Boolean).join(' '), result].filter(Boolean).join(' · ');
+}
+function seenPanel(players) {
+  const list = players.filter((p) => p.seen).sort((a, b) => b.seen.last.t - a.seen.last.t);
+  if (!list.length) return null;
+  const box = el('section', 'sb');
+  box.append(el('h2', '', 'Seen before'));
+  list.forEach((p) => {
+    const r = el('div', 'sb-row'), img = el('img');
+    img.alt = ''; if (p.agent.icon) img.src = p.agent.icon;
+    r.append(img, el('b', '', p.name ? p.name.split('#')[0] : p.agent.name), el('span', '', seenCount(p.seen)), el('em', '', seenLast(p.seen)));
+    box.append(r);
+  });
+  return box;
+}
+
 function row(p) {
   const tier = p.rank ? p.rank.tier : 0, col = tier >= 3 ? rankColor(p.rank.name) : '#6a6a6a';
   const r = el('div', 'row cols' + (p.self ? ' self' : '')); r.style.setProperty('--tc', col);
   const player = el('div', 'player'), who = el('div', 'who');
   const ag = el('img', 'agent'); if (p.agent.icon) ag.src = p.agent.icon; ag.alt = '';
-  const showName = p.name && (!p.hidden || p.self);
+  const showName = p.name && (!p.hidden || p.self || p.party);
   const name = el('div', 'name');
   if (showName) {
     const i = p.name.lastIndexOf('#'); name.append(p.name.slice(0, i)); name.append(el('i', '', p.name.slice(i)));
@@ -592,9 +626,11 @@ function row(p) {
   else name.textContent = p.self ? 'You' : p.agent.name;
   const sub = el('div', 'sub'), s = p.stats;
   if (p.self) sub.append(el('span', 'tag me', 'you'));
+  else if (p.party) { const t = el('span', 'tag party', 'party'); if (p.hidden) t.title = 'Streamer mode is on. You can see the name because you are in the same party'; sub.append(t); }
   else if (p.hidden) sub.append(el('span', 'tag', 'hidden'));
   sub.append(el('span', '', showName || p.self ? p.agent.name : 'streamer mode'));
   if (p.identity && p.identity.level != null) { const lv = el('span', 'lvl', 'LVL ' + p.identity.level); lv.title = 'Account level'; sub.append(lv); }
+  if (p.seen) { const t = el('span', 'tag seen', 'seen ' + p.seen.n + '×'); t.title = 'Played ' + seenCount(p.seen) + ' — ' + seenLast(p.seen); sub.append(t); }
   if (s && s.n) {
     // how many games the stats cover
     const of = s.of && s.n < s.of ? fmt(s.n) + '/' + fmt(s.of) : fmt(s.n);
@@ -743,7 +779,7 @@ function lobbyRow(p) {
   // who
   const player = el('div', 'lp-player'), who = el('div', 'lp-who');
   const ava = el('img', 'lp-ava'); if (u) ava.src = u; ava.alt = '';
-  const showName = p.name && (!p.hidden || p.self);
+  const showName = p.name && (!p.hidden || p.self || p.party);
   const name = el('div', 'lp-name');
   if (showName) {
     const i = p.name.lastIndexOf('#');
@@ -838,6 +874,8 @@ function render(s) {
     app.append(team('Enemy team', 'enemy', enemy));
     if (!SET.hideAlly) app.append(team('Your team', 'ally', ally));
   }
+  const sb = seenPanel(SET.hideAlly && enemy.length ? enemy : s.players);
+  if (sb) app.append(sb);
 }
 // ----- version indicator (top bar badge + About line in Settings) -----
 let INFO = { version: '', portable: false, packaged: false }, UPD = null;

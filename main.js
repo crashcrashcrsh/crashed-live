@@ -2,11 +2,13 @@
 // Endpoints: https://valapidocs.techchrism.me/
 // Rules baked in:
 //  - Agent select is read only (never selects, locks or dodges) and shows your own team. Enemies only appear once the match is live.
-//  - Players with "Incognito" (streamer mode) on are shown by agent only. Their names are never requested.
+//  - Players with "Incognito" (streamer mode) on are shown by agent only and their names are never requested,
+//    except your own party: the game shows you their names anyway. Those names are still not sent to the website.
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const { createSeen } = require('./seen');
 
 const LOCAL = process.env.LOCALAPPDATA || '';
 const LOCKFILE = path.join(LOCAL, 'Riot Games', 'Riot Client', 'Config', 'lockfile');
@@ -20,6 +22,9 @@ const PLATFORM = Buffer.from(JSON.stringify({
 let win, current = { status: 'waiting', msg: 'Open VALORANT to start.' };
 let region = null, matchId = null, busy = false, clientVersion = null;
 const agents = {}, maps = {}, weapons = {}, skinIdx = new Map(), mmrCache = new Map(), statsCache = new Map();
+const seen = createSeen();
+let selfId = null;                                   // your puuid, for "seen before"
+let myParty = new Set();                             // puuids in your party, last time Riot told us
 
 /* ---------- helpers ---------- */
 function request(url, { method = 'GET', headers = {}, body, insecure = false } = {}) {
@@ -212,6 +217,7 @@ let recDirty = false;
 const recFile = () => path.join(app.getPath('userData'), 'matchrecs.json');
 function loadRecs() { try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(recFile(), 'utf8')))) recs.set(k, v); } catch {} }
 function saveRecs() {
+  seen.save();
   if (!recDirty) return; recDirty = false;
   try {
     if (recs.size > 6000) {                          // keep the newest 6000 matches
@@ -224,19 +230,22 @@ function saveRecs() {
 function compact(det) {
   const won = {}; (det.teams || []).forEach((t) => { won[t.teamId] = !!t.won; });
   const acc = {};
-  for (const pl of det.players || []) acc[pl.subject] = [pl.stats?.kills || 0, pl.stats?.deaths || 0, pl.stats?.score || 0, 0, 0, 0, won[pl.teamId] ? 1 : 0];
+  for (const pl of det.players || []) acc[pl.subject] = [pl.stats?.kills || 0, pl.stats?.deaths || 0, pl.stats?.score || 0, 0, 0, 0, won[pl.teamId] ? 1 : 0, pl.teamId || '', String(pl.characterId || '').toLowerCase()];
   for (const rd of det.roundResults || []) for (const ps of rd.playerStats || []) {
     const a = acc[ps.subject]; if (!a) continue;
     for (const dm of ps.damage || []) { a[3] += dm.damage || 0; a[4] += dm.headshots || 0; a[5] += (dm.headshots || 0) + (dm.bodyshots || 0) + (dm.legshots || 0); }
   }
-  return { t: det.matchInfo?.gameStartMillis || 0, r: (det.roundResults || []).length, p: acc };
+  const s = {}; (det.teams || []).forEach((t) => { s[t.teamId] = t.roundsWon; });
+  const mi = det.matchInfo || {};
+  // v: 2 marks records that carry teams, agents, map and score
+  return { v: 2, t: mi.gameStartMillis || 0, r: (det.roundResults || []).length, m: String(mi.mapId || '').toLowerCase(), q: mi.queueID || '', s, p: acc };
 }
 const inflight = new Map();
 // returns the record, a { gone } marker when Riot no longer has the match, or null on a temporary failure (not cached, retried later)
 function getRec(pd, h, id) {
   if (recs.has(id)) return Promise.resolve(recs.get(id));
   if (!inflight.has(id)) inflight.set(id, limit(() => pdGet(pd, h, `/match-details/v1/matches/${id}`)).then((r) => {
-    if (r.status === 200 && r.json) { const c = compact(r.json); recs.set(id, c); recDirty = true; return c; }
+    if (r.status === 200 && r.json) { const c = compact(r.json); recs.set(id, c); recDirty = true; seen.addRecord(selfId, id, c); return c; }
     if (r.status === 404) { const g = { t: 0, r: 0, p: {}, gone: 1 }; recs.set(id, g); recDirty = true; return g; }
     return null;
   }, () => null).finally(() => inflight.delete(id)));
@@ -336,11 +345,96 @@ function deepen(lv, p, pd, h) {
 }
 
 
+/* ---------- seen before ---------- */
+const BACKFILL_HISTORY = 40;                         // your latest games, all queues
+const BACKFILL_UPGRADES = 100;                       // older cached games of yours to re-read for agent, map and score
+let backfilling = false;
+const imported = new Set();
+// records already on disk count straight away, no requests needed
+function importSeen(puuid) {
+  if (imported.has(puuid)) return;
+  imported.add(puuid);
+  for (const [id, rec] of recs) seen.addRecord(puuid, id, rec);
+}
+// old records lack the details. a failure or 404 never replaces the stats already cached
+async function upgradeRec(pd, h, id) {
+  const r = await limit(() => pdGet(pd, h, `/match-details/v1/matches/${id}`));
+  if (r.status === 200 && r.json) { const c = compact(r.json); recs.set(id, c); recDirty = true; seen.addRecord(selfId, id, c); }
+  else if (r.status === 404) { recs.get(id).v = 2; recDirty = true; }          // Riot no longer has it: stop asking
+}
+// reads your own past games in the background, one at a time so the lobby lookups keep priority
+async function backfillSeen(pd, h, puuid) {
+  if (backfilling) return;
+  backfilling = true;
+  try {
+    const r = await limit(() => pdGet(pd, h, `/match-history/v1/history/${puuid}?startIndex=0&endIndex=20`));
+    const older = await limit(() => pdGet(pd, h, `/match-history/v1/history/${puuid}?startIndex=20&endIndex=${BACKFILL_HISTORY}`));
+    const missing = [...(r.json?.History || []), ...(older.json?.History || [])].map((x) => x.MatchID).filter((id) => id !== matchId && !recs.has(id));
+    const old = [...recs].filter(([, x]) => !x.v && !x.gone && x.p[puuid]).sort((a, b) => b[1].t - a[1].t).slice(0, BACKFILL_UPGRADES).map(([id]) => id);
+    let done = 0;
+    for (const id of [...missing, ...old]) {
+      if (selfId !== puuid) break;                   // you switched accounts
+      const x = recs.get(id);
+      if (x && !x.v && !x.gone) await upgradeRec(pd, h, id); else await getRec(pd, h, id);
+      if (++done % 5 === 0) pushLive();
+      await sleep(1200);
+    }
+    if (done) pushLive();
+  } catch (e) { console.error('seen backfill failed', e.message); }
+  finally { backfilling = false; seen.save(); }
+}
+// hidden players get nothing: linking them to an earlier game would undo streamer mode
+function seenFor(p) {
+  if (p.self || (p.hidden && !p.party)) return null;
+  const s = seen.summary(selfId, p.puuid, live.id);
+  if (!s) return null;
+  const { agentId, m, q, ...last } = s.last, a = agents[agentId];
+  return { ...s, last: { ...last, agent: a?.name || '', icon: a?.icon || null, map: maps[m]?.name || '', queue: q == null ? '' : queueName(q) } };
+}
+
+/* ---------- your party in a match ---------- */
+async function getParty(glz, h, puuid) {
+  const me = await request(`${glz}/parties/v1/players/${puuid}`, { headers: h });
+  if (me.status !== 200 || !me.json?.CurrentPartyID) return null;
+  const r = await request(`${glz}/parties/v1/parties/${me.json.CurrentPartyID}`, { headers: h });
+  return r.status === 200 && Array.isArray(r.json?.Members) ? r.json.Members.map((x) => x.Subject) : null;
+}
+function markParty(players) {
+  for (const p of players) p.party = !p.self && myParty.has(p.puuid);
+}
+async function fillNames(pd, h, players) {
+  const ids = players.filter((p) => !p.name && (p.self || p.party || !p.hidden)).map((p) => p.puuid);
+  if (!ids.length) return;
+  try {
+    const r = await request(`${pd}/name-service/v2/players`, { method: 'PUT', headers: h, body: ids });
+    for (const n of Array.isArray(r.json) ? r.json : []) {
+      const p = players.find((x) => x.puuid === n.Subject);
+      if (p) p.name = `${n.GameName}#${n.TagLine}`;
+    }
+  } catch (e) { console.error('name lookup failed', e.message); }
+}
+// asks Riot who is in your party. if it does not answer, the party seen on the lobby screen is kept and this is tried again on the next poll
+async function refreshParty(lv, h) {
+  if (lv.partyOk || lv.partyBusy) return;
+  lv.partyBusy = true;
+  try {
+    const ids = await getParty(lv.glz, h, selfId);
+    if (ids && lv.alive()) {
+      lv.partyOk = true;
+      ids.forEach((id) => myParty.add(id));        // added, not replaced: a friend who leaves mid-match still queued with you
+      markParty(lv.players);
+      await fillNames(lv.pd, h, lv.players);
+      if (lv.alive()) lv.push();
+    }
+  } catch (e) { console.error('party lookup failed', e.message); }
+  finally { lv.partyBusy = false; }
+}
+
 /* ---------- live match ---------- */
 const QUEUES = { competitive: 'Competitive', unrated: 'Unrated', swiftplay: 'Swiftplay', spikerush: 'Spike Rush', deathmatch: 'Deathmatch', hurm: 'Team Deathmatch', ggteam: 'Escalation', snowball: 'Snowball Fight', premier: 'Premier', 'premier-seasonmatch': 'Premier' };
 const queueName = (q) => (q ? QUEUES[String(q).toLowerCase()] || String(q).replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Custom');
 let live = null;                                     // { id, pre, pd, info, players, lastRetry } for the match or agent select on screen
-function pushLive() { if (live) push({ status: 'match', info: live.info, players: live.players.map((p) => ({ ...p })) }); }
+function pushLive() { if (live) push({ status: 'match', info: live.info, players: live.players.map((p) => ({ ...p, seen: seenFor(p) })) }); }
 
 async function fillPlayer(lv, p, pd, h) {
   p.loading = true; p.failed = false;
@@ -440,28 +534,27 @@ async function buildMatch(reg, auth, h, id, pre = false) {
   }));
   const mp = maps[String(m.json.MapID || '').toLowerCase()];
   const info = { map: mp?.name || '', art: mp?.art || null, queue: queueName(pre ? m.json.QueueID : m.json.MatchmakingData?.QueueID), pregame: pre };
-  // Names: only for players who are NOT hidden. Hidden players are never looked up. Names are optional: a failure here does not stop the match.
-  const ids = players.filter((p) => p.self || !p.hidden).map((p) => p.puuid);
-  if (ids.length) {
-    try {
-      const r = await request(`${pd}/name-service/v2/players`, { method: 'PUT', headers: h, body: ids });
-      for (const n of Array.isArray(r.json) ? r.json : []) {
-        const p = players.find((x) => x.puuid === n.Subject);
-        if (p) p.name = `${n.GameName}#${n.TagLine}`;
-      }
-    } catch (e) { console.error('name lookup failed', e.message); }
-  }
-  const lv = { id, pre, pd, info, players, lastRetry: Date.now(), push: pushLive };
+  // Names: players who are not hidden, plus your own party
+  markParty(players);
+  await fillNames(pd, h, players);
+  const lv = { id, pre, pd, glz, info, players, lastRetry: Date.now(), push: pushLive };
   lv.alive = () => live === lv;
   live = lv;
   matchId = id;                                      // only set once the match really loaded, so a failed attempt is retried on the next poll
+  if (!pre) seen.addLive(selfId, id, {
+    t: Date.now(), m: String(m.json.MapID || '').toLowerCase(), q: m.json.MatchmakingData?.QueueID || '',
+    players: list.map((p) => ({ puuid: p.Subject, agentId: String(p.CharacterID || '').toLowerCase(), ally: p.TeamID === me.TeamID })),
+  });
   pushLive();
+  refreshParty(lv, h);
   players.forEach((p) => fillPlayer(live, p, pd, h)); // rank + stats fill in the background; polling keeps running
   fillLoadouts(lv, glz, h, id, pre);                   // skins, in the background
+  backfillSeen(pd, h, auth.puuid);                     // picks up the games played since last time
 }
 
 // retry players whose rank / stats lookup failed (rate limit), at most every 20s
 function retryFailed(h) {
+  if (live) refreshParty(live, h);
   const bad = live ? live.players.filter((p) => p.failed && !p.loading) : [];
   if (bad.length && Date.now() - live.lastRetry > 20000) { live.lastRetry = Date.now(); bad.forEach((p) => fillPlayer(live, p, live.pd, h)); }
 }
@@ -509,11 +602,12 @@ async function updateHome(reg, auth, h) {
       const r = await request(`${glz}/parties/v1/parties/${me.json.CurrentPartyID}`, { headers: h });
       if (r.status === 200 && Array.isArray(r.json?.Members)) data = r.json;
     }
-    if (!data) { if (me.status === 404) party = null; return pushHome(); }   // temporary errors keep the last party on screen
+    if (!data) { if (me.status === 404) { party = null; myParty.clear(); } return pushHome(); }   // temporary errors keep the last party on screen
   } catch (e) { console.error('party lookup failed', e.message); return pushHome(); }
 
   if (!party) { const lv = { players: [], push: pushHome }; lv.alive = () => party === lv; party = lv; }
   const lv = party;
+  myParty = new Set(data.Members.map((x) => x.Subject));
   lv.queue = queueName(data.MatchmakingData?.QueueID);
   lv.state = data.State === 'MATCHMAKING' ? 'In queue' : 'In lobby';
   lv.since = data.State === 'MATCHMAKING' ? Date.parse(data.QueueEntryTime) || 0 : 0;   // for the queue timer
@@ -550,6 +644,12 @@ async function poll() {
     const reg = getRegion();
     if (!reg) return push({ status: 'waiting', msg: 'Waiting for VALORANT to finish launching.' });
     const h = await riotHeaders(auth);
+    if (selfId !== auth.puuid) {
+      selfId = auth.puuid;
+      myParty.clear();
+      importSeen(selfId);
+      backfillSeen(`https://pd.${reg.shard}.a.pvp.net`, h, selfId);
+    }
     const glz = `https://glz-${reg.region}-1.${reg.shard}.a.pvp.net`;
     // live match first, then agent select, then the party screen
     const pr = await request(`${glz}/core-game/v1/players/${auth.puuid}`, { headers: h });
@@ -767,7 +867,7 @@ else {
     contents.on('will-navigate', (ev, url) => { try { if (new URL(url).origin !== siteOrigin()) { ev.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } } catch { ev.preventDefault(); } });
   });
   app.whenReady().then(async () => {
-    loadSettings(); loadRecs();
+    loadSettings(); loadRecs(); seen.load(path.join(app.getPath('userData'), 'seen.json'));
     setInterval(saveRecs, 30000);
     createWindow(); createTray();
     ipcMain.handle('get-state', () => current);
